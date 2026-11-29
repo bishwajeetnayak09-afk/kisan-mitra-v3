@@ -1,0 +1,261 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL PRIMITIVES ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- ENTITY VALIDATION HELPERS ---
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.role in ['farmer', 'buyer'] &&
+             data.stateRegion is string && data.stateRegion.size() >= 2 && data.stateRegion.size() <= 60 &&
+             data.district is string && data.district.size() >= 1 && data.district.size() <= 60 &&
+             data.farmOrBusinessName is string && data.farmOrBusinessName.size() >= 1 && data.farmOrBusinessName.size() <= 100 &&
+             (!('primaryCrops' in data) || (data.primaryCrops is string && data.primaryCrops.size() <= 150)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSavedScheme(data) {
+      return data.schemeId is string && data.schemeId.size() >= 1 && data.schemeId.size() <= 80 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 150 &&
+             data.category is string && data.category.size() >= 2 && data.category.size() <= 60 &&
+             data.stateRegion is string && data.stateRegion.size() >= 2 && data.stateRegion.size() <= 60 &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCropListing(data) {
+      return data.farmerId is string && data.farmerId.size() >= 1 && data.farmerId.size() <= 128 &&
+             data.farmerName is string && data.farmerName.size() >= 1 && data.farmerName.size() <= 80 &&
+             data.cropName is string && data.cropName.size() >= 2 && data.cropName.size() <= 80 &&
+             data.category is string && data.category.size() >= 2 && data.category.size() <= 40 &&
+             data.variety is string && data.variety.size() >= 1 && data.variety.size() <= 80 &&
+             data.stateRegion is string && data.stateRegion.size() >= 2 && data.stateRegion.size() <= 60 &&
+             data.district is string && data.district.size() >= 1 && data.district.size() <= 60 &&
+             data.mandiHub is string && data.mandiHub.size() >= 2 && data.mandiHub.size() <= 80 &&
+             data.pricePerKg is number && data.pricePerKg > 0 && data.pricePerKg <= 100000 &&
+             data.availableKg is int && data.availableKg >= 0 && data.availableKg <= 10000000 &&
+             data.minOrderKg is int && data.minOrderKg >= 1 && data.minOrderKg <= 1000000 &&
+             data.qualityGrade is string && data.qualityGrade.size() >= 1 && data.qualityGrade.size() <= 40 &&
+             data.harvestWindow is string && data.harvestWindow.size() >= 1 && data.harvestWindow.size() <= 60 &&
+             data.organic is bool &&
+             data.status in ['active', 'paused', 'sold_out'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBuyerDemand(data) {
+      return data.buyerId is string && data.buyerId.size() >= 1 && data.buyerId.size() <= 128 &&
+             data.buyerName is string && data.buyerName.size() >= 1 && data.buyerName.size() <= 80 &&
+             data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 100 &&
+             data.cropName is string && data.cropName.size() >= 2 && data.cropName.size() <= 80 &&
+             data.category is string && data.category.size() >= 2 && data.category.size() <= 40 &&
+             data.requiredKg is int && data.requiredKg >= 1 && data.requiredKg <= 10000000 &&
+             data.targetPricePerKg is number && data.targetPricePerKg > 0 && data.targetPricePerKg <= 100000 &&
+             data.stateRegion is string && data.stateRegion.size() >= 2 && data.stateRegion.size() <= 60 &&
+             data.mandiHub is string && data.mandiHub.size() >= 2 && data.mandiHub.size() <= 80 &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+             data.status in ['open', 'fulfilled', 'closed'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidOrderTransaction(data) {
+      return data.buyerId is string && data.buyerId.size() >= 1 && data.buyerId.size() <= 128 &&
+             data.buyerName is string && data.buyerName.size() >= 1 && data.buyerName.size() <= 80 &&
+             data.farmerId is string && data.farmerId.size() >= 1 && data.farmerId.size() <= 128 &&
+             data.farmerName is string && data.farmerName.size() >= 1 && data.farmerName.size() <= 80 &&
+             data.participantIds is list && data.participantIds.size() == 2 &&
+             data.buyerId in data.participantIds && data.farmerId in data.participantIds &&
+             isValidId(data.listingId) &&
+             data.cropName is string && data.cropName.size() >= 2 && data.cropName.size() <= 80 &&
+             data.quantityKg is int && data.quantityKg >= 1 && data.quantityKg <= 10000000 &&
+             data.pricePerKg is number && data.pricePerKg > 0 && data.pricePerKg <= 100000 &&
+             data.totalAmount is number && data.totalAmount > 0 && data.totalAmount <= 1000000000 &&
+             data.paymentMethod in ['UPI', 'RuPay / Card', 'NetBanking', 'Escrow Wallet'] &&
+             data.paymentRefId is string && data.paymentRefId.size() >= 6 && data.paymentRefId.size() <= 64 &&
+             data.paymentStatus in ['escrow_held', 'released', 'refunded'] &&
+             data.orderStatus in ['confirmed', 'dispatched', 'delivered', 'cancelled'] &&
+             data.deliveryLocation is string && data.deliveryLocation.size() >= 2 && data.deliveryLocation.size() <= 120 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- COLLECTION RULES ---
+
+    match /users/{userId} {
+      allow get, list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'role', 'stateRegion', 'district', 'farmOrBusinessName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'role', 'stateRegion', 'district', 'farmOrBusinessName', 'primaryCrops', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'stateRegion', 'district', 'farmOrBusinessName', 'primaryCrops', 'updatedAt']);
+
+      allow delete: if isOwner(userId);
+
+      match /saved_schemes/{schemeId} {
+        allow get, list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(schemeId) &&
+                         incoming().schemeId == schemeId &&
+                         incoming().keys().hasAll(['schemeId', 'title', 'category', 'stateRegion', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['schemeId', 'title', 'category', 'stateRegion', 'notes', 'createdAt', 'updatedAt']) &&
+                         isValidSavedScheme(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(schemeId) &&
+                         isValidSavedScheme(incoming()) &&
+                         incoming().schemeId == existing().schemeId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'stateRegion', 'notes', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(schemeId);
+      }
+    }
+
+    match /listings/{listingId} {
+      allow get: if isSignedIn() && isValidId(listingId) &&
+                    (existing().status == 'active' || existing().farmerId == request.auth.uid);
+
+      allow list: if isSignedIn() &&
+                     (existing().status == 'active' || existing().farmerId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(listingId) &&
+                       incoming().farmerId == request.auth.uid &&
+                       incoming().keys().hasAll(['farmerId', 'farmerName', 'cropName', 'category', 'variety', 'stateRegion', 'district', 'mandiHub', 'pricePerKg', 'availableKg', 'minOrderKg', 'qualityGrade', 'harvestWindow', 'organic', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['farmerId', 'farmerName', 'cropName', 'category', 'variety', 'stateRegion', 'district', 'mandiHub', 'pricePerKg', 'availableKg', 'minOrderKg', 'qualityGrade', 'harvestWindow', 'organic', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidCropListing(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(listingId) &&
+                       isValidCropListing(incoming()) &&
+                       existing().farmerId == request.auth.uid &&
+                       incoming().farmerId == existing().farmerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['farmerName', 'cropName', 'category', 'variety', 'stateRegion', 'district', 'mandiHub', 'pricePerKg', 'availableKg', 'minOrderKg', 'qualityGrade', 'harvestWindow', 'organic', 'status', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(listingId) && existing().farmerId == request.auth.uid;
+    }
+
+    match /buyer_demands/{demandId} {
+      allow get: if isSignedIn() && isValidId(demandId) &&
+                    (existing().status == 'open' || existing().buyerId == request.auth.uid);
+
+      allow list: if isSignedIn() &&
+                     (existing().status == 'open' || existing().buyerId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(demandId) &&
+                       incoming().buyerId == request.auth.uid &&
+                       incoming().keys().hasAll(['buyerId', 'buyerName', 'businessName', 'cropName', 'category', 'requiredKg', 'targetPricePerKg', 'stateRegion', 'mandiHub', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['buyerId', 'buyerName', 'businessName', 'cropName', 'category', 'requiredKg', 'targetPricePerKg', 'stateRegion', 'mandiHub', 'notes', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidBuyerDemand(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(demandId) &&
+                       isValidBuyerDemand(incoming()) &&
+                       existing().buyerId == request.auth.uid &&
+                       incoming().buyerId == existing().buyerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['buyerName', 'businessName', 'cropName', 'category', 'requiredKg', 'targetPricePerKg', 'stateRegion', 'mandiHub', 'notes', 'status', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(demandId) && existing().buyerId == request.auth.uid;
+    }
+
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) &&
+                    request.auth.uid in existing().participantIds;
+
+      allow list: if isSignedIn() &&
+                     request.auth.uid in existing().participantIds;
+
+      allow create: if isSignedIn() &&
+                       isValidId(orderId) &&
+                       incoming().buyerId == request.auth.uid &&
+                       incoming().paymentStatus == 'escrow_held' &&
+                       incoming().orderStatus == 'confirmed' &&
+                       incoming().keys().hasAll(['buyerId', 'buyerName', 'farmerId', 'farmerName', 'participantIds', 'listingId', 'cropName', 'quantityKg', 'pricePerKg', 'totalAmount', 'paymentMethod', 'paymentRefId', 'paymentStatus', 'orderStatus', 'deliveryLocation', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['buyerId', 'buyerName', 'farmerId', 'farmerName', 'participantIds', 'listingId', 'cropName', 'quantityKg', 'pricePerKg', 'totalAmount', 'paymentMethod', 'paymentRefId', 'paymentStatus', 'orderStatus', 'deliveryLocation', 'createdAt', 'updatedAt']) &&
+                       isValidOrderTransaction(incoming()) &&
+                       exists(/databases/$(database)/documents/listings/$(incoming().listingId));
+
+      allow update: if isSignedIn() &&
+                       isValidId(orderId) &&
+                       isValidOrderTransaction(incoming()) &&
+                       existing().orderStatus != 'delivered' &&
+                       existing().orderStatus != 'cancelled' &&
+                       incoming().buyerId == existing().buyerId &&
+                       incoming().farmerId == existing().farmerId &&
+                       incoming().participantIds == existing().participantIds &&
+                       incoming().listingId == existing().listingId &&
+                       incoming().paymentRefId == existing().paymentRefId &&
+                       incoming().totalAmount == existing().totalAmount &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action 1: Farmer dispatches confirmed order
+                         (request.auth.uid == existing().farmerId &&
+                          existing().orderStatus == 'confirmed' &&
+                          incoming().orderStatus == 'dispatched' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['orderStatus', 'updatedAt'])) ||
+                         // Action 2: Buyer confirms delivery and releases escrow funds to farmer
+                         (request.auth.uid == existing().buyerId &&
+                          (existing().orderStatus == 'confirmed' || existing().orderStatus == 'dispatched') &&
+                          incoming().orderStatus == 'delivered' &&
+                          incoming().paymentStatus == 'released' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['orderStatus', 'paymentStatus', 'updatedAt'])) ||
+                         // Action 3: Buyer cancels confirmed order and refunds escrow
+                         (request.auth.uid == existing().buyerId &&
+                          existing().orderStatus == 'confirmed' &&
+                          incoming().orderStatus == 'cancelled' &&
+                          incoming().paymentStatus == 'refunded' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['orderStatus', 'paymentStatus', 'updatedAt']))
+                       );
+
+      allow delete: if false;
+    }
+  }
+}

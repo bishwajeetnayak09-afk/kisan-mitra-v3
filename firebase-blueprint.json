@@ -1,0 +1,129 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Farmer or Buyer profile in Kisan Mitra",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string", "description": "Display name" },
+        "role": { "type": "string", "enum": ["farmer", "buyer"], "description": "User role: farmer or buyer" },
+        "stateRegion": { "type": "string", "description": "Indian state or region for schemes and markets" },
+        "district": { "type": "string", "description": "District or Mandi hub" },
+        "farmOrBusinessName": { "type": "string", "description": "Farm name or Buyer business name" },
+        "primaryCrops": { "type": "string", "description": "Main crops grown or sourced" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "displayName", "role", "stateRegion", "district", "farmOrBusinessName", "createdAt", "updatedAt"]
+    },
+    "SavedScheme": {
+      "title": "SavedScheme",
+      "description": "Bookmarked government agricultural scheme for a user",
+      "type": "object",
+      "properties": {
+        "schemeId": { "type": "string", "description": "Scheme identifier" },
+        "title": { "type": "string", "description": "Scheme name" },
+        "category": { "type": "string", "description": "Scheme category" },
+        "stateRegion": { "type": "string", "description": "Applicable state or Central" },
+        "notes": { "type": "string", "description": "Optional user notes" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["schemeId", "title", "category", "stateRegion", "createdAt", "updatedAt"]
+    },
+    "CropListing": {
+      "title": "CropListing",
+      "description": "Direct farm produce listing published by a farmer",
+      "type": "object",
+      "properties": {
+        "farmerId": { "type": "string", "description": "Owner farmer UID" },
+        "farmerName": { "type": "string", "description": "Farmer display name" },
+        "cropName": { "type": "string", "description": "Crop name" },
+        "category": { "type": "string", "description": "Crop category (Grains, Vegetables, Fruits, Pulses, Spices, Oilseeds)" },
+        "variety": { "type": "string", "description": "Crop variety or grade detail" },
+        "stateRegion": { "type": "string", "description": "Origin state" },
+        "district": { "type": "string", "description": "Origin district" },
+        "mandiHub": { "type": "string", "description": "Nearest wholesale Mandi hub" },
+        "pricePerKg": { "type": "number", "description": "Farm-gate price per kg in INR" },
+        "availableKg": { "type": "integer", "description": "Available stock in kg" },
+        "minOrderKg": { "type": "integer", "description": "Minimum order quantity in kg" },
+        "qualityGrade": { "type": "string", "description": "Quality grade e.g. Grade A, Export, Standard" },
+        "harvestWindow": { "type": "string", "description": "Harvest timing or freshness label" },
+        "organic": { "type": "boolean", "description": "Whether organically grown" },
+        "status": { "type": "string", "enum": ["active", "paused", "sold_out"], "description": "Listing visibility status" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["farmerId", "farmerName", "cropName", "category", "variety", "stateRegion", "district", "mandiHub", "pricePerKg", "availableKg", "minOrderKg", "qualityGrade", "harvestWindow", "organic", "status", "createdAt", "updatedAt"]
+    },
+    "BuyerDemand": {
+      "title": "BuyerDemand",
+      "description": "Wholesale buyer or consumer bulk purchase requirement",
+      "type": "object",
+      "properties": {
+        "buyerId": { "type": "string", "description": "Owner buyer UID" },
+        "buyerName": { "type": "string", "description": "Buyer display name" },
+        "businessName": { "type": "string", "description": "Buyer business or Mandi trader name" },
+        "cropName": { "type": "string", "description": "Requested crop name" },
+        "category": { "type": "string", "description": "Crop category" },
+        "requiredKg": { "type": "integer", "description": "Needed quantity in kg" },
+        "targetPricePerKg": { "type": "number", "description": "Target price per kg in INR" },
+        "stateRegion": { "type": "string", "description": "Preferred state/region" },
+        "mandiHub": { "type": "string", "description": "Delivery Mandi or city" },
+        "notes": { "type": "string", "description": "Quality or packaging requirements" },
+        "status": { "type": "string", "enum": ["open", "fulfilled", "closed"], "description": "Demand status" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["buyerId", "buyerName", "businessName", "cropName", "category", "requiredKg", "targetPricePerKg", "stateRegion", "mandiHub", "status", "createdAt", "updatedAt"]
+    },
+    "OrderTransaction": {
+      "title": "OrderTransaction",
+      "description": "Direct farm-to-buyer order and escrow payment record",
+      "type": "object",
+      "properties": {
+        "buyerId": { "type": "string", "description": "Buyer UID" },
+        "buyerName": { "type": "string", "description": "Buyer display name" },
+        "farmerId": { "type": "string", "description": "Farmer UID" },
+        "farmerName": { "type": "string", "description": "Farmer display name" },
+        "participantIds": { "type": "array", "description": "Array of [buyerId, farmerId] for scoped access" },
+        "listingId": { "type": "string", "description": "Referenced CropListing document ID" },
+        "cropName": { "type": "string", "description": "Purchased crop name" },
+        "quantityKg": { "type": "integer", "description": "Purchased quantity in kg" },
+        "pricePerKg": { "type": "number", "description": "Agreed price per kg in INR" },
+        "totalAmount": { "type": "number", "description": "Total order amount in INR" },
+        "paymentMethod": { "type": "string", "enum": ["UPI", "RuPay / Card", "NetBanking", "Escrow Wallet"], "description": "Payment gateway method" },
+        "paymentRefId": { "type": "string", "description": "Gateway transaction reference ID" },
+        "paymentStatus": { "type": "string", "enum": ["escrow_held", "released", "refunded"], "description": "Escrow payment state" },
+        "orderStatus": { "type": "string", "enum": ["confirmed", "dispatched", "delivered", "cancelled"], "description": "Fulfillment status" },
+        "deliveryLocation": { "type": "string", "description": "Delivery Mandi or town" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["buyerId", "buyerName", "farmerId", "farmerName", "participantIds", "listingId", "cropName", "quantityKg", "pricePerKg", "totalAmount", "paymentMethod", "paymentRefId", "paymentStatus", "orderStatus", "deliveryLocation", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile document isolated to the authenticated user"
+    },
+    "/users/{userId}/saved_schemes/{schemeId}": {
+      "schema": { "$ref": "#/entities/SavedScheme" },
+      "description": "Bookmarked government schemes for the authenticated user"
+    },
+    "/listings/{listingId}": {
+      "schema": { "$ref": "#/entities/CropListing" },
+      "description": "Direct farm crop listings readable when active or owned by the farmer"
+    },
+    "/buyer_demands/{demandId}": {
+      "schema": { "$ref": "#/entities/BuyerDemand" },
+      "description": "Wholesale buyer requirements readable when open or owned by the buyer"
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/OrderTransaction" },
+      "description": "Direct farm-to-buyer orders and escrow transactions scoped to participants"
+    }
+  }
+}

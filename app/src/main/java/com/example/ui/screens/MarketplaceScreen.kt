@@ -1,0 +1,988 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Agriculture
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.PauseCircleOutline
+import androidx.compose.material.icons.filled.PlayCircleOutline
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.ShoppingCartCheckout
+import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.Warehouse
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.example.data.SchemesAndMandiCatalog
+import com.example.model.BuyerDemand
+import com.example.model.CropListing
+import com.example.model.MandiHubInfo
+import com.example.model.UserProfile
+import com.example.model.UserRole
+import com.example.ui.components.BotanicalEmptyState
+import com.example.ui.components.EscrowTrustPill
+import com.example.ui.components.OrganicTag
+import com.example.ui.components.formatInr
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MarketplaceScreen(
+    profile: UserProfile,
+    activeListings: List<CropListing>,
+    myListings: List<CropListing>,
+    openDemands: List<BuyerDemand>,
+    myDemands: List<BuyerDemand>,
+    isSaving: Boolean,
+    onCreateListing: (CropListing, () -> Unit) -> Unit,
+    onUpdateListingStatus: (String, String) -> Unit,
+    onDeleteListing: (String) -> Unit,
+    onCreateDemand: (BuyerDemand, () -> Unit) -> Unit,
+    onCloseDemand: (String) -> Unit,
+    onStartCheckout: (CropListing) -> Unit,
+    onAskAiForMandi: (MandiHubInfo) -> Unit
+) {
+    val isFarmer = profile.roleEnum() == UserRole.FARMER
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf("All") }
+    var showCreateListingDialog by remember { mutableStateOf(false) }
+    var showCreateDemandDialog by remember { mutableStateOf(false) }
+
+    val tabs = listOf("Direct Crops", "Buyer Demands", "Mandi Hubs")
+
+    Scaffold(
+        floatingActionButton = {
+            if (selectedTab == 0 && isFarmer) {
+                ExtendedFloatingActionButton(
+                    onClick = { showCreateListingDialog = true },
+                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    text = { Text("List Harvest") },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = Color.White,
+                    modifier = Modifier.testTag("fab_list_harvest")
+                )
+            } else if (selectedTab == 1 && !isFarmer) {
+                ExtendedFloatingActionButton(
+                    onClick = { showCreateDemandDialog = true },
+                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    text = { Text("Post Demand") },
+                    containerColor = MaterialTheme.colorScheme.secondary,
+                    contentColor = Color.White,
+                    modifier = Modifier.testTag("fab_post_demand")
+                )
+            } else if (selectedTab == 0 && !isFarmer) {
+                ExtendedFloatingActionButton(
+                    onClick = { showCreateDemandDialog = true },
+                    icon = { Icon(Icons.Filled.Storefront, contentDescription = null) },
+                    text = { Text("Post Bulk Need") },
+                    containerColor = MaterialTheme.colorScheme.secondary,
+                    contentColor = Color.White,
+                    modifier = Modifier.testTag("fab_post_bulk_need")
+                )
+            }
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(innerPadding),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 720.dp)
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    Text(
+                        text = "Direct Farm & Mandi Market",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = if (isFarmer) {
+                            "Publish harvests, connect with direct buyers & check Mandi hubs."
+                        } else {
+                            "Buy fresh farm produce directly or post wholesale Mandi requirements."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("Search crop, state, or Mandi hub...") },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("market_search_input")
+                    )
+                }
+
+                SecondaryTabRow(selectedTabIndex = selectedTab) {
+                    tabs.forEachIndexed { index, title ->
+                        Tab(
+                            selected = selectedTab == index,
+                            onClick = { selectedTab = index },
+                            text = { Text(title, fontWeight = FontWeight.SemiBold) }
+                        )
+                    }
+                }
+
+                if (selectedTab < 2) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SchemesAndMandiCatalog.cropCategories.forEach { cat ->
+                            FilterChip(
+                                selected = selectedCategory == cat,
+                                onClick = { selectedCategory = cat },
+                                label = { Text(cat) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            when (selectedTab) {
+                0 -> DirectCropsTab(
+                    profile = profile,
+                    activeListings = activeListings,
+                    myListings = myListings,
+                    searchQuery = searchQuery,
+                    selectedCategory = selectedCategory,
+                    onUpdateStatus = onUpdateListingStatus,
+                    onDeleteListing = onDeleteListing,
+                    onStartCheckout = onStartCheckout,
+                    onOpenCreate = { showCreateListingDialog = true }
+                )
+
+                1 -> BuyerDemandsTab(
+                    profile = profile,
+                    openDemands = openDemands,
+                    myDemands = myDemands,
+                    searchQuery = searchQuery,
+                    selectedCategory = selectedCategory,
+                    onCloseDemand = onCloseDemand,
+                    onOpenCreateDemand = { showCreateDemandDialog = true },
+                    onOfferHarvest = { showCreateListingDialog = true }
+                )
+
+                2 -> MandiHubsTab(
+                    searchQuery = searchQuery,
+                    userState = profile.stateRegion,
+                    onAskAiForMandi = onAskAiForMandi
+                )
+            }
+        }
+    }
+
+    if (showCreateListingDialog) {
+        CreateListingDialog(
+            profile = profile,
+            isSaving = isSaving,
+            onDismiss = { showCreateListingDialog = false },
+            onSubmit = { listing ->
+                onCreateListing(listing) { showCreateListingDialog = false }
+            }
+        )
+    }
+
+    if (showCreateDemandDialog) {
+        CreateDemandDialog(
+            profile = profile,
+            isSaving = isSaving,
+            onDismiss = { showCreateDemandDialog = false },
+            onSubmit = { demand ->
+                onCreateDemand(demand) { showCreateDemandDialog = false }
+            }
+        )
+    }
+}
+
+@Composable
+private fun DirectCropsTab(
+    profile: UserProfile,
+    activeListings: List<CropListing>,
+    myListings: List<CropListing>,
+    searchQuery: String,
+    selectedCategory: String,
+    onUpdateStatus: (String, String) -> Unit,
+    onDeleteListing: (String) -> Unit,
+    onStartCheckout: (CropListing) -> Unit,
+    onOpenCreate: () -> Unit
+) {
+    val combined = remember(activeListings, myListings, searchQuery, selectedCategory) {
+        val merged = (myListings + activeListings).distinctBy { it.id }
+        merged.filter { item ->
+            val matchesCategory = selectedCategory == "All" || item.category.equals(selectedCategory, ignoreCase = true)
+            val q = searchQuery.trim()
+            val matchesSearch = q.isEmpty() ||
+                item.cropName.contains(q, ignoreCase = true) ||
+                item.stateRegion.contains(q, ignoreCase = true) ||
+                item.mandiHub.contains(q, ignoreCase = true) ||
+                item.farmerName.contains(q, ignoreCase = true)
+            matchesCategory && matchesSearch
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 92.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        if (combined.isEmpty()) {
+            item {
+                BotanicalEmptyState(
+                    icon = Icons.Filled.Agriculture,
+                    title = "No Crop Harvests Found",
+                    subtitle = if (profile.roleEnum() == UserRole.FARMER) {
+                        "Be the first farmer in ${profile.stateRegion} to list fresh produce directly for buyers!"
+                    } else {
+                        "No matching farm harvests listed right now. Post a wholesale requirement in Buyer Demands so farmers can supply you."
+                    },
+                    actionLabel = if (profile.roleEnum() == UserRole.FARMER) "List Your Harvest" else null,
+                    onAction = if (profile.roleEnum() == UserRole.FARMER) onOpenCreate else null
+                )
+            }
+        } else {
+            items(combined, key = { it.id }) { listing ->
+                val isMine = listing.farmerId == profile.userId
+                CropListingCard(
+                    listing = listing,
+                    isMine = isMine,
+                    onPauseResume = {
+                        val next = if (listing.status == "active") "paused" else "active"
+                        onUpdateStatus(listing.id, next)
+                    },
+                    onDelete = { onDeleteListing(listing.id) },
+                    onBuyClick = { onStartCheckout(listing) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CropListingCard(
+    listing: CropListing,
+    isMine: Boolean,
+    onPauseResume: () -> Unit,
+    onDelete: () -> Unit,
+    onBuyClick: () -> Unit
+) {
+    ElevatedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = 720.dp),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = listing.cropName,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        if (listing.organic) {
+                            OrganicTag()
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "${listing.variety} • ${listing.qualityGrade} • ${listing.category}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        text = "${formatInr(listing.pricePerKg)}/kg",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Filled.LocationOn,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "${listing.district}, ${listing.stateRegion} (${listing.mandiHub})",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Farmer: ${listing.farmerName}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "Available: ${listing.availableKg} kg (Min ${listing.minOrderKg} kg)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            if (isMine) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        color = if (listing.status == "active") {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        },
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            text = "Your Listing • ${listing.status.uppercase()}",
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                    Row {
+                        IconButton(onClick = onPauseResume) {
+                            Icon(
+                                imageVector = if (listing.status == "active") {
+                                    Icons.Filled.PauseCircleOutline
+                                } else {
+                                    Icons.Filled.PlayCircleOutline
+                                },
+                                contentDescription = "Toggle listing status"
+                            )
+                        }
+                        IconButton(onClick = onDelete) {
+                            Icon(
+                                imageVector = Icons.Filled.DeleteOutline,
+                                contentDescription = "Delete listing",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    EscrowTrustPill(text = "Direct Farm Price • Escrow Pay")
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = onBuyClick,
+                        enabled = listing.status == "active" && listing.availableKg >= listing.minOrderKg,
+                        modifier = Modifier.testTag("buy_listing_${listing.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ShoppingCartCheckout,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Buy Direct")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BuyerDemandsTab(
+    profile: UserProfile,
+    openDemands: List<BuyerDemand>,
+    myDemands: List<BuyerDemand>,
+    searchQuery: String,
+    selectedCategory: String,
+    onCloseDemand: (String) -> Unit,
+    onOpenCreateDemand: () -> Unit,
+    onOfferHarvest: () -> Unit
+) {
+    val isFarmer = profile.roleEnum() == UserRole.FARMER
+    val combined = remember(openDemands, myDemands, searchQuery, selectedCategory) {
+        (myDemands + openDemands).distinctBy { it.id }.filter { demand ->
+            val catOk = selectedCategory == "All" || demand.category.equals(selectedCategory, ignoreCase = true)
+            val q = searchQuery.trim()
+            val searchOk = q.isEmpty() ||
+                demand.cropName.contains(q, ignoreCase = true) ||
+                demand.stateRegion.contains(q, ignoreCase = true) ||
+                demand.businessName.contains(q, ignoreCase = true)
+            catOk && searchOk
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 92.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        if (combined.isEmpty()) {
+            item {
+                BotanicalEmptyState(
+                    icon = Icons.Filled.Storefront,
+                    title = "No Wholesale Buyer Demands Yet",
+                    subtitle = if (!isFarmer) {
+                        "Post what crops your Mandi shop or business needs so local farmers can supply directly."
+                    } else {
+                        "When wholesale buyers post bulk crop needs, they appear here for direct fulfillment."
+                    },
+                    actionLabel = if (!isFarmer) "Post Wholesale Requirement" else null,
+                    onAction = if (!isFarmer) onOpenCreateDemand else null
+                )
+            }
+        } else {
+            items(combined, key = { it.id }) { demand ->
+                val isMine = demand.buyerId == profile.userId
+                ElevatedCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 720.dp),
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Wanted: ${demand.cropName}",
+                                    style = MaterialTheme.typography.titleLarge
+                                )
+                                Text(
+                                    text = "${demand.businessName} (${demand.buyerName})",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(
+                                    text = "Target ${formatInr(demand.targetPricePerKg)}/kg",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Quantity Needed: ${demand.requiredKg} kg • ${demand.mandiHub}, ${demand.stateRegion}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        if (demand.notes.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = demand.notes,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        if (isMine && demand.status == "open") {
+                            OutlinedButton(onClick = { onCloseDemand(demand.id) }) {
+                                Text("Close Requirement")
+                            }
+                        } else if (isFarmer && demand.status == "open") {
+                            Button(onClick = onOfferHarvest) {
+                                Text("List Matching Harvest for Buyer")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MandiHubsTab(
+    searchQuery: String,
+    userState: String,
+    onAskAiForMandi: (MandiHubInfo) -> Unit
+) {
+    val hubs = remember(searchQuery, userState) {
+        val q = searchQuery.trim()
+        SchemesAndMandiCatalog.mandiHubs
+            .filter {
+                q.isEmpty() ||
+                    it.name.contains(q, ignoreCase = true) ||
+                    it.stateRegion.contains(q, ignoreCase = true) ||
+                    it.keyCrops.contains(q, ignoreCase = true)
+            }
+            .sortedByDescending { it.stateRegion.equals(userState, ignoreCase = true) }
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        items(hubs, key = { it.name }) { hub ->
+            ElevatedCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 720.dp),
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Warehouse,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(hub.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "${hub.district}, ${hub.stateRegion}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (hub.stateRegion.equals(userState, ignoreCase = true)) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(50)
+                            ) {
+                                Text(
+                                    text = "Your State",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Major Produce: ${hub.keyCrops}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = hub.benchmarkNote,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedButton(onClick = { onAskAiForMandi(hub) }) {
+                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Ask AI: Best Selling Strategy Here")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CreateListingDialog(
+    profile: UserProfile,
+    isSaving: Boolean,
+    onDismiss: () -> Unit,
+    onSubmit: (CropListing) -> Unit
+) {
+    var cropName by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("Grains") }
+    var catExpanded by remember { mutableStateOf(false) }
+    var variety by remember { mutableStateOf("") }
+    var mandiHub by remember { mutableStateOf("${profile.district} APMC") }
+    var priceText by remember { mutableStateOf("") }
+    var availableText by remember { mutableStateOf("") }
+    var minOrderText by remember { mutableStateOf("25") }
+    var qualityGrade by remember { mutableStateOf("Grade A") }
+    var harvestWindow by remember { mutableStateOf("Freshly Harvested") }
+    var organic by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    val cats = remember { SchemesAndMandiCatalog.cropCategories.filter { it != "All" } }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("List Harvest for Direct Buyers") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = cropName,
+                    onValueChange = { cropName = it },
+                    label = { Text("Crop Name *") },
+                    placeholder = { Text("e.g. Sharbati Wheat, Red Onion") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                ExposedDropdownMenuBox(
+                    expanded = catExpanded,
+                    onExpandedChange = { catExpanded = !catExpanded }
+                ) {
+                    OutlinedTextField(
+                        value = category,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Category") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = catExpanded) },
+                        modifier = Modifier
+                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                            .fillMaxWidth()
+                    )
+                    ExposedDropdownMenu(expanded = catExpanded, onDismissRequest = { catExpanded = false }) {
+                        cats.forEach { c ->
+                            DropdownMenuItem(text = { Text(c) }, onClick = { category = c; catExpanded = false })
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = variety,
+                    onValueChange = { variety = it },
+                    label = { Text("Variety / Breed") },
+                    placeholder = { Text("e.g. Desi, Organic Lokwan") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = mandiHub,
+                    onValueChange = { mandiHub = it },
+                    label = { Text("Nearest Mandi Hub *") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = priceText,
+                        onValueChange = { priceText = it },
+                        label = { Text("₹ / kg *") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = availableText,
+                        onValueChange = { availableText = it },
+                        label = { Text("Total kg *") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = minOrderText,
+                        onValueChange = { minOrderText = it },
+                        label = { Text("Min Order kg") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = qualityGrade,
+                        onValueChange = { qualityGrade = it },
+                        label = { Text("Grade") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                OutlinedTextField(
+                    value = harvestWindow,
+                    onValueChange = { harvestWindow = it },
+                    label = { Text("Harvest Status") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = organic, onCheckedChange = { organic = it })
+                    Text("Organically Grown", style = MaterialTheme.typography.bodyMedium)
+                }
+                if (errorMsg != null) {
+                    Text(errorMsg!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !isSaving,
+                onClick = {
+                    val price = priceText.toDoubleOrNull()
+                    val qty = availableText.toLongOrNull()
+                    val minOrd = minOrderText.toLongOrNull() ?: 10L
+                    if (cropName.trim().length < 2 || price == null || price <= 0 || qty == null || qty < 1) {
+                        errorMsg = "Enter crop name, valid price per kg, and available quantity."
+                    } else {
+                        errorMsg = null
+                        onSubmit(
+                            CropListing(
+                                farmerId = profile.userId,
+                                farmerName = profile.displayName,
+                                cropName = cropName.trim(),
+                                category = category,
+                                variety = variety.ifBlank { "Standard" },
+                                stateRegion = profile.stateRegion,
+                                district = profile.district,
+                                mandiHub = mandiHub.ifBlank { profile.district },
+                                pricePerKg = price,
+                                availableKg = qty,
+                                minOrderKg = minOrd.coerceAtLeast(1L),
+                                qualityGrade = qualityGrade.ifBlank { "Grade A" },
+                                harvestWindow = harvestWindow.ifBlank { "Ready Now" },
+                                organic = organic
+                            )
+                        )
+                    }
+                }
+            ) {
+                Text(if (isSaving) "Publishing..." else "Publish Harvest")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CreateDemandDialog(
+    profile: UserProfile,
+    isSaving: Boolean,
+    onDismiss: () -> Unit,
+    onSubmit: (BuyerDemand) -> Unit
+) {
+    var cropName by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("Grains") }
+    var catExpanded by remember { mutableStateOf(false) }
+    var requiredKgText by remember { mutableStateOf("") }
+    var targetPriceText by remember { mutableStateOf("") }
+    var mandiHub by remember { mutableStateOf("${profile.district} APMC") }
+    var notes by remember { mutableStateOf("") }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    val cats = remember { SchemesAndMandiCatalog.cropCategories.filter { it != "All" } }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Post Wholesale Buyer Requirement") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = cropName,
+                    onValueChange = { cropName = it },
+                    label = { Text("Crop Needed *") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                ExposedDropdownMenuBox(
+                    expanded = catExpanded,
+                    onExpandedChange = { catExpanded = !catExpanded }
+                ) {
+                    OutlinedTextField(
+                        value = category,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Category") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = catExpanded) },
+                        modifier = Modifier
+                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                            .fillMaxWidth()
+                    )
+                    ExposedDropdownMenu(expanded = catExpanded, onDismissRequest = { catExpanded = false }) {
+                        cats.forEach { c ->
+                            DropdownMenuItem(text = { Text(c) }, onClick = { category = c; catExpanded = false })
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = requiredKgText,
+                        onValueChange = { requiredKgText = it },
+                        label = { Text("Needed kg *") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = targetPriceText,
+                        onValueChange = { targetPriceText = it },
+                        label = { Text("Offer ₹/kg *") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                OutlinedTextField(
+                    value = mandiHub,
+                    onValueChange = { mandiHub = it },
+                    label = { Text("Delivery Mandi / City *") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    label = { Text("Quality / Packing Notes") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (errorMsg != null) {
+                    Text(errorMsg!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !isSaving,
+                onClick = {
+                    val qty = requiredKgText.toLongOrNull()
+                    val price = targetPriceText.toDoubleOrNull()
+                    if (cropName.trim().length < 2 || qty == null || qty < 1 || price == null || price <= 0) {
+                        errorMsg = "Enter crop name, quantity in kg, and offer price."
+                    } else {
+                        errorMsg = null
+                        onSubmit(
+                            BuyerDemand(
+                                buyerId = profile.userId,
+                                buyerName = profile.displayName,
+                                businessName = profile.farmOrBusinessName,
+                                cropName = cropName.trim(),
+                                category = category,
+                                requiredKg = qty,
+                                targetPricePerKg = price,
+                                stateRegion = profile.stateRegion,
+                                mandiHub = mandiHub.ifBlank { profile.district },
+                                notes = notes.trim()
+                            )
+                        )
+                    }
+                }
+            ) {
+                Text(if (isSaving) "Posting..." else "Post Requirement")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}

@@ -1,0 +1,438 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.CheckCircleOutline
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.data.SchemesAndMandiCatalog
+import com.example.model.GovernmentScheme
+import com.example.model.SavedScheme
+import com.example.model.UserProfile
+import com.example.ui.components.BotanicalEmptyState
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SchemesScreen(
+    profile: UserProfile,
+    savedSchemes: List<SavedScheme>,
+    onToggleSave: (GovernmentScheme, Boolean) -> Unit,
+    onAskAiAboutScheme: (GovernmentScheme) -> Unit
+) {
+    var selectedState by remember(profile.stateRegion) {
+        mutableStateOf(profile.stateRegion.ifBlank { "All India" })
+    }
+    var stateMenuExpanded by remember { mutableStateOf(false) }
+    var selectedCategory by remember { mutableStateOf("All") }
+    var searchQuery by remember { mutableStateOf("") }
+    var showSavedOnly by remember { mutableStateOf(false) }
+    var detailScheme by remember { mutableStateOf<GovernmentScheme?>(null) }
+
+    val savedIds = remember(savedSchemes) { savedSchemes.map { it.schemeId }.toSet() }
+
+    val filteredSchemes = remember(selectedState, selectedCategory, searchQuery, showSavedOnly, savedIds) {
+        SchemesAndMandiCatalog.schemes.filter { scheme ->
+            val regionMatch = selectedState == "All India" ||
+                scheme.stateRegion == "All India" ||
+                scheme.stateRegion.equals(selectedState, ignoreCase = true)
+            val catMatch = selectedCategory == "All" || scheme.category == selectedCategory
+            val q = searchQuery.trim()
+            val searchMatch = q.isEmpty() ||
+                scheme.title.contains(q, ignoreCase = true) ||
+                scheme.subsidySummary.contains(q, ignoreCase = true) ||
+                scheme.description.contains(q, ignoreCase = true)
+            val savedMatch = !showSavedOnly || savedIds.contains(scheme.id)
+            regionMatch && catMatch && searchMatch && savedMatch
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 720.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(145.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_schemes_banner),
+                        contentDescription = "Terraced green farms and irrigation subsidies",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.Black.copy(alpha = 0.15f),
+                                        Color(0xFF0E3B12).copy(alpha = 0.88f)
+                                    )
+                                )
+                            )
+                    )
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(16.dp)
+                    ) {
+                        Text(
+                            text = "Regional Govt Schemes & Subsidies",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "Central & State grants tailored for ${profile.stateRegion} farmers",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.9f)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ExposedDropdownMenuBox(
+                        expanded = stateMenuExpanded,
+                        onExpandedChange = { stateMenuExpanded = !stateMenuExpanded },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        OutlinedTextField(
+                            value = selectedState,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Region / State") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = stateMenuExpanded) },
+                            modifier = Modifier
+                                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = stateMenuExpanded,
+                            onDismissRequest = { stateMenuExpanded = false }
+                        ) {
+                            SchemesAndMandiCatalog.indianStates.forEach { state ->
+                                DropdownMenuItem(
+                                    text = { Text(state) },
+                                    onClick = {
+                                        selectedState = state
+                                        stateMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    FilterChip(
+                        selected = showSavedOnly,
+                        onClick = { showSavedOnly = !showSavedOnly },
+                        label = { Text("Saved (${savedIds.size})") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (showSavedOnly) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    )
+                }
+
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search PM-KISAN, drip irrigation, crop insurance...") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("schemes_search_input")
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SchemesAndMandiCatalog.schemeCategories.forEach { cat ->
+                        FilterChip(
+                            selected = selectedCategory == cat,
+                            onClick = { selectedCategory = cat },
+                            label = { Text(cat) }
+                        )
+                    }
+                }
+            }
+        }
+
+        if (filteredSchemes.isEmpty()) {
+            item {
+                BotanicalEmptyState(
+                    icon = Icons.Filled.AccountBalance,
+                    title = "No Matching Schemes",
+                    subtitle = "Try selecting 'All India' or clearing your category filter to view all central and state farmer benefits."
+                )
+            }
+        } else {
+            items(filteredSchemes, key = { it.id }) { scheme ->
+                val isSaved = savedIds.contains(scheme.id)
+                SchemeCard(
+                    scheme = scheme,
+                    isSaved = isSaved,
+                    onToggleSave = { onToggleSave(scheme, isSaved) },
+                    onViewDetails = { detailScheme = scheme },
+                    onAskAi = { onAskAiAboutScheme(scheme) }
+                )
+            }
+        }
+    }
+
+    if (detailScheme != null) {
+        val scheme = detailScheme!!
+        AlertDialog(
+            onDismissRequest = { detailScheme = null },
+            title = { Text(scheme.title) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "${scheme.ministryOrDept} • ${scheme.stateRegion}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = scheme.subsidySummary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                    Text(scheme.description, style = MaterialTheme.typography.bodyMedium)
+                    Text("Eligibility", style = MaterialTheme.typography.titleSmall)
+                    scheme.eligibility.forEach { point ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(
+                                Icons.Filled.CheckCircleOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(point, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    Text("Required Documents", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        text = scheme.documentsNeeded.joinToString(" • "),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text("How to Apply", style = MaterialTheme.typography.titleSmall)
+                    Text(scheme.howToApply, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        text = "Official Portal: ${scheme.officialPortal}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    detailScheme = null
+                    onAskAiAboutScheme(scheme)
+                }) {
+                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Ask Kisan AI")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { detailScheme = null }) { Text("Close") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SchemeCard(
+    scheme: GovernmentScheme,
+    isSaved: Boolean,
+    onToggleSave: () -> Unit,
+    onViewDetails: () -> Unit,
+    onAskAi: () -> Unit
+) {
+    ElevatedCard(
+        onClick = onViewDetails,
+        modifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = 720.dp),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                text = scheme.stateRegion,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                text = scheme.category,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = scheme.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                IconButton(
+                    onClick = onToggleSave,
+                    modifier = Modifier.testTag("bookmark_scheme_${scheme.id}")
+                ) {
+                    Icon(
+                        imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                        contentDescription = if (isSaved) "Remove bookmark" else "Save scheme",
+                        tint = if (isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = scheme.subsidySummary,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = scheme.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onViewDetails,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Eligibility & Docs")
+                }
+                Button(
+                    onClick = onAskAi,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("AI Guide")
+                }
+            }
+        }
+    }
+}

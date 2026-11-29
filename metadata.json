@@ -1,0 +1,6 @@
+{
+  "name": "Kisan Mitra",
+  "description": "Farmer-first marketplace connecting farmers directly with buyers and wholesale markets, featuring regional government schemes, secure checkout transactions, and an AI crop disease and harvest advisor.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
