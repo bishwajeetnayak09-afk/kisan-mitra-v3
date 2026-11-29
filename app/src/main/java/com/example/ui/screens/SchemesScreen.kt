@@ -63,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.SchemesAndMandiCatalog
+import com.example.i18n.LocalStrings
 import com.example.model.GovernmentScheme
 import com.example.model.SavedScheme
 import com.example.model.UserProfile
@@ -76,6 +77,7 @@ fun SchemesScreen(
     onToggleSave: (GovernmentScheme, Boolean) -> Unit,
     onAskAiAboutScheme: (GovernmentScheme) -> Unit
 ) {
+    val s = LocalStrings.current
     var selectedState by remember(profile.stateRegion) {
         mutableStateOf(profile.stateRegion.ifBlank { "All India" })
     }
@@ -148,12 +150,12 @@ fun SchemesScreen(
                             .padding(16.dp)
                     ) {
                         Text(
-                            text = "Regional Govt Schemes & Subsidies",
+                            text = s.schemesBannerTitle,
                             style = MaterialTheme.typography.headlineSmall,
                             color = Color.White
                         )
                         Text(
-                            text = "Central & State grants tailored for ${profile.stateRegion} farmers",
+                            text = s.schemesBannerSub(profile.stateRegion),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.9f)
                         )
@@ -174,7 +176,7 @@ fun SchemesScreen(
                             value = selectedState,
                             onValueChange = {},
                             readOnly = true,
-                            label = { Text("Region / State") },
+                            label = { Text(s.stateRegionLabel) },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = stateMenuExpanded) },
                             modifier = Modifier
                                 .menuAnchor(MenuAnchorType.PrimaryNotEditable)
@@ -199,7 +201,7 @@ fun SchemesScreen(
                     FilterChip(
                         selected = showSavedOnly,
                         onClick = { showSavedOnly = !showSavedOnly },
-                        label = { Text("Saved (${savedIds.size})") },
+                        label = { Text(s.savedFilterLabel(savedIds.size)) },
                         leadingIcon = {
                             Icon(
                                 imageVector = if (showSavedOnly) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
@@ -213,7 +215,7 @@ fun SchemesScreen(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search PM-KISAN, drip irrigation, crop insurance...") },
+                    placeholder = { Text(s.schemesSearchPlaceholder) },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
@@ -326,7 +328,7 @@ fun SchemesScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { detailScheme = null }) { Text("Close") }
+                TextButton(onClick = { detailScheme = null }) { Text(s.close) }
             }
         )
     }
@@ -418,11 +420,12 @@ private fun SchemeCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                val s = LocalStrings.current
                 OutlinedButton(
                     onClick = onViewDetails,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Eligibility & Docs")
+                    Text(s.eligibilityDocsBtn)
                 }
                 Button(
                     onClick = onAskAi,
@@ -430,7 +433,7 @@ private fun SchemeCard(
                 ) {
                     Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("AI Guide")
+                    Text(s.aiGuideBtn)
                 }
             }
         }

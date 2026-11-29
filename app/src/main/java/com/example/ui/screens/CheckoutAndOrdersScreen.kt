@@ -57,6 +57,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.i18n.LocalStrings
 import com.example.model.CropListing
 import com.example.model.OrderTransaction
 import com.example.model.UserProfile
@@ -85,6 +86,7 @@ fun SecureCheckoutDialog(
     onDismiss: () -> Unit,
     onConfirmPayment: (quantityKg: Long, paymentMethod: String, deliveryLocation: String) -> Unit
 ) {
+    val s = LocalStrings.current
     var quantityText by remember { mutableStateOf(listing.minOrderKg.toString()) }
     var selectedMethod by remember { mutableStateOf("UPI") }
     var upiOrAccountInput by remember { mutableStateOf("") }
@@ -100,7 +102,7 @@ fun SecureCheckoutDialog(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Secure Escrow Checkout")
+                Text(s.secureCheckoutTitle)
             }
         },
         text = {
@@ -151,7 +153,7 @@ fun SecureCheckoutDialog(
                 )
 
                 Text(
-                    text = "Select Payment Gateway",
+                    text = s.selectPaymentGateway,
                     style = MaterialTheme.typography.labelLarge
                 )
 
@@ -231,7 +233,7 @@ fun SecureCheckoutDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("Total Escrow Payment", style = MaterialTheme.typography.titleMedium)
+                    Text(s.totalEscrowPay, style = MaterialTheme.typography.titleMedium)
                     Text(
                         text = formatInr(subtotal),
                         style = MaterialTheme.typography.titleMedium,
@@ -278,13 +280,13 @@ fun SecureCheckoutDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Securing...")
                 } else {
-                    Text("Pay ${formatInr(subtotal)}")
+                    Text(s.payBtn(formatInr(subtotal)))
                 }
             }
         },
         dismissButton = {
             TextButton(enabled = !isProcessing, onClick = onDismiss) {
-                Text("Cancel")
+                Text(s.cancel)
             }
         }
     )
@@ -343,6 +345,7 @@ fun OrdersAndEscrowScreen(
     onCancelRefundEscrow: (String) -> Unit,
     onBrowseMarket: () -> Unit
 ) {
+    val s = LocalStrings.current
     val sorted = remember(orders) {
         orders.sortedByDescending { it.createdAt?.seconds ?: 0L }
     }
@@ -362,13 +365,13 @@ fun OrdersAndEscrowScreen(
                     .widthIn(max = 720.dp)
             ) {
                 Text(
-                    text = "Orders & Secure Escrow Ledger",
+                    text = s.ordersTitle,
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Every direct transaction is tracked with verified payment references and delivery-based escrow release.",
+                    text = s.ordersSubtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -381,7 +384,7 @@ fun OrdersAndEscrowScreen(
                     icon = Icons.Filled.ReceiptLong,
                     title = "No Direct Orders Yet",
                     subtitle = "Once you buy crops directly or receive an order from a buyer, escrow payments and dispatch tracking appear here.",
-                    actionLabel = "Go to Marketplace",
+                    actionLabel = s.goToMarketBtn,
                     onAction = onBrowseMarket
                 )
             }
@@ -470,6 +473,7 @@ private fun OrderTransactionCard(
             }
 
             if (order.orderStatus != "delivered" && order.orderStatus != "cancelled") {
+                val s = LocalStrings.current
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -482,7 +486,7 @@ private fun OrderTransactionCard(
                         ) {
                             Icon(Icons.Filled.LocalShipping, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Mark Dispatched")
+                            Text(s.markDispatchedBtn)
                         }
                     }
                     if (isBuyerForOrder && (order.orderStatus == "confirmed" || order.orderStatus == "dispatched")) {
@@ -492,12 +496,12 @@ private fun OrderTransactionCard(
                         ) {
                             Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Confirm & Release Pay")
+                            Text(s.confirmReleasePayBtn)
                         }
                     }
                     if (isBuyerForOrder && order.orderStatus == "confirmed") {
                         OutlinedButton(onClick = onCancelRefund) {
-                            Text("Cancel")
+                            Text(s.cancel)
                         }
                     }
                 }

@@ -106,7 +106,8 @@ class KisanAiRepository {
         cropName: String,
         region: String,
         symptomsDescription: String,
-        leafBitmap: Bitmap?
+        leafBitmap: Bitmap?,
+        languageLabel: String = "English"
     ): Result<CropDiseaseReport> {
         return try {
             val prompt = buildString {
@@ -116,7 +117,8 @@ class KisanAiRepository {
                 if (symptomsDescription.isNotBlank()) append("Farmer notes: $symptomsDescription\n")
                 append(
                     "Provide an accurate diagnosis, organic remedies first (Neem, bio-fungicides), " +
-                        "targeted safe chemical options if severe, and immediate preventive steps."
+                        "targeted safe chemical options if severe, and immediate preventive steps. " +
+                        "Write all text values inside the JSON fields in $languageLabel using simple, clear farmer-friendly wording (keep JSON property keys in English as defined in the schema)."
                 )
             }
 
@@ -163,7 +165,8 @@ class KisanAiRepository {
         cropName: String,
         growthStage: String,
         region: String,
-        soilAndWeather: String
+        soilAndWeather: String,
+        languageLabel: String = "English"
     ): Result<HarvestAdviceReport> {
         return try {
             val prompt = buildString {
@@ -174,7 +177,8 @@ class KisanAiRepository {
                 if (soilAndWeather.isNotBlank()) append("Weather & field notes: $soilAndWeather\n")
                 append(
                     "Recommend the best harvest window, readiness signs, storage tips, nearby regional APMC / e-NAM wholesale markets, " +
-                        "realistic fair price range in INR, and a short direct-buyer pitch."
+                        "realistic fair price range in INR, and a short direct-buyer pitch. " +
+                        "Write all text values inside the JSON fields in $languageLabel using simple, clear farmer-friendly wording (keep JSON property keys in English as defined in the schema)."
                 )
             }
 
@@ -210,10 +214,12 @@ class KisanAiRepository {
         userMessage: String,
         userRegion: String,
         userRoleLabel: String,
-        historyPairs: List<Pair<String, String>>
+        historyPairs: List<Pair<String, String>>,
+        languageLabel: String = "English"
     ): Flow<String> = flow {
         val contextPrompt = buildString {
-            append("[User Role: $userRoleLabel | Region: $userRegion]\n")
+            append("[User Role: $userRoleLabel | Region: $userRegion | Preferred Language: $languageLabel]\n")
+            append("Always respond naturally and clearly in $languageLabel.\n")
             if (historyPairs.isNotEmpty()) {
                 append("Recent conversation context:\n")
                 historyPairs.takeLast(4).forEach { (q, a) ->

@@ -100,7 +100,9 @@ fun BotanicalCanopyHeader(
 
 @Composable
 fun RoleBadge(role: UserRole, modifier: Modifier = Modifier) {
+    val s = com.example.i18n.LocalStrings.current
     val isFarmer = role == UserRole.FARMER
+    val label = if (isFarmer) s.farmerLabel else s.buyerLabel
     val bg = if (isFarmer) {
         MaterialTheme.colorScheme.primaryContainer
     } else {
@@ -123,12 +125,12 @@ fun RoleBadge(role: UserRole, modifier: Modifier = Modifier) {
         ) {
             Icon(
                 imageVector = if (isFarmer) Icons.Filled.Agriculture else Icons.Filled.Storefront,
-                contentDescription = role.label,
+                contentDescription = label,
                 tint = fg,
                 modifier = Modifier.size(16.dp)
             )
             Text(
-                text = role.label,
+                text = label,
                 style = MaterialTheme.typography.labelMedium,
                 color = fg,
                 fontWeight = FontWeight.SemiBold
@@ -166,7 +168,7 @@ fun OrganicTag(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun EscrowTrustPill(text: String = "Escrow Protected • 0% Middleman Fee") {
+fun EscrowTrustPill(text: String = com.example.i18n.LocalStrings.current.escrowProtectedPill) {
     Surface(
         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
         shape = RoundedCornerShape(10.dp)

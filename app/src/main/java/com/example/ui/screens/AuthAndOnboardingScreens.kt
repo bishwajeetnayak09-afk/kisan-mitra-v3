@@ -66,15 +66,21 @@ import com.example.R
 import com.example.auth.attemptAutoSignIn
 import com.example.auth.onGoogleSignInClicked
 import com.example.data.SchemesAndMandiCatalog
+import com.example.i18n.AppLanguage
+import com.example.i18n.LanguageSelectorPill
+import com.example.i18n.LocalStrings
 import com.example.model.UserRole
 import com.example.ui.components.EscrowTrustPill
 
 @Composable
 fun AuthScreen(
     selectedRole: UserRole,
+    currentLanguage: AppLanguage,
     onSelectRole: (UserRole) -> Unit,
+    onOpenLanguagePicker: () -> Unit,
     onAuthSuccess: () -> Unit
 ) {
+    val s = LocalStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
@@ -131,6 +137,15 @@ fun AuthScreen(
                             )
                         )
                 )
+                LanguageSelectorPill(
+                    currentLanguage = currentLanguage,
+                    onClick = onOpenLanguagePicker,
+                    containerColor = Color.Black.copy(alpha = 0.55f),
+                    contentColor = Color.White,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(14.dp)
+                )
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
@@ -152,7 +167,7 @@ fun AuthScreen(
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                text = "Farm-to-Market Companion",
+                                text = s.heroBadge,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold
@@ -161,12 +176,12 @@ fun AuthScreen(
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Kisan Mitra",
+                        text = s.appName,
                         style = MaterialTheme.typography.displaySmall,
                         color = Color.White
                     )
                     Text(
-                        text = "Fair direct harvests, regional govt schemes & Gemini AI crop care.",
+                        text = s.authTagline,
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color.White.copy(alpha = 0.9f)
                     )
@@ -176,13 +191,13 @@ fun AuthScreen(
             Spacer(modifier = Modifier.height(20.dp))
 
             Text(
-                text = "Choose Your Login Type",
+                text = s.chooseLoginType,
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onBackground
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Select whether you are signing in as a Farmer or a Direct/Wholesale Buyer.",
+                text = s.chooseLoginSubtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -191,8 +206,8 @@ fun AuthScreen(
 
             // Option 1: Farmer Login
             RoleLoginOptionCard(
-                title = "Farmer Login (Kisan)",
-                subtitle = "Sell crops directly to buyers, discover regional subsidies, check AI crop health & optimal harvest timing.",
+                title = s.farmerLoginTitle,
+                subtitle = s.farmerLoginSubtitle,
                 icon = Icons.Filled.Agriculture,
                 selected = selectedRole == UserRole.FARMER,
                 accentColor = MaterialTheme.colorScheme.primary,
@@ -205,8 +220,8 @@ fun AuthScreen(
 
             // Option 2: Buyer Login
             RoleLoginOptionCard(
-                title = "Buyer / Wholesale Mandi Login",
-                subtitle = "Buy fresh produce directly from farmers at fair rates, post bulk Mandi requirements & pay via protected escrow.",
+                title = s.buyerLoginTitle,
+                subtitle = s.buyerLoginSubtitle,
                 icon = Icons.Filled.Storefront,
                 selected = selectedRole == UserRole.BUYER,
                 accentColor = MaterialTheme.colorScheme.secondary,
@@ -217,7 +232,7 @@ fun AuthScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            EscrowTrustPill(text = "Protected by Google Sign-In & Escrow Verification")
+            EscrowTrustPill(text = s.escrowBadgeAuth)
 
             if (errorMessage != null) {
                 Spacer(modifier = Modifier.height(12.dp))
@@ -279,7 +294,7 @@ fun AuthScreen(
                         strokeWidth = 2.5.dp
                     )
                     Spacer(modifier = Modifier.width(10.dp))
-                    Text("Signing in...", color = Color.White)
+                    Text(s.signingIn, color = Color.White)
                 } else {
                     Icon(
                         imageVector = Icons.Filled.Login,
@@ -287,8 +302,9 @@ fun AuthScreen(
                         tint = Color.White
                     )
                     Spacer(modifier = Modifier.width(10.dp))
+                    val roleLabel = if (selectedRole == UserRole.FARMER) s.farmerLabel else s.buyerLabel
                     Text(
-                        text = "Sign in with Google as ${selectedRole.label}",
+                        text = s.signInWithGoogleAs(roleLabel),
                         color = Color.White,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -388,6 +404,7 @@ fun RoleOnboardingScreen(
         primaryCrops: String
     ) -> Unit
 ) {
+    val s = LocalStrings.current
     var role by remember { mutableStateOf(initialRole) }
     var displayName by remember { mutableStateOf(defaultDisplayName.ifBlank { "" }) }
     var stateRegion by remember { mutableStateOf("Madhya Pradesh") }
@@ -416,13 +433,13 @@ fun RoleOnboardingScreen(
                 .widthIn(max = 600.dp)
         ) {
             Text(
-                text = "Complete Your Kisan Mitra Profile",
+                text = s.completeProfileTitle,
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.primary
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Tell us your region so we can tailor local government subsidies, nearby wholesale Mandis, and AI crop advice.",
+                text = s.completeProfileSubtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -434,14 +451,14 @@ fun RoleOnboardingScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 RoleChipButton(
-                    label = "Farmer (Kisan)",
+                    label = s.farmerLabel,
                     selected = role == UserRole.FARMER,
                     icon = Icons.Filled.Agriculture,
                     modifier = Modifier.weight(1f),
                     onClick = { role = UserRole.FARMER }
                 )
                 RoleChipButton(
-                    label = "Buyer / Trader",
+                    label = s.buyerLabel,
                     selected = role == UserRole.BUYER,
                     icon = Icons.Filled.Storefront,
                     modifier = Modifier.weight(1f),
@@ -454,7 +471,7 @@ fun RoleOnboardingScreen(
             OutlinedTextField(
                 value = displayName,
                 onValueChange = { displayName = it },
-                label = { Text("Your Full Name") },
+                label = { Text(s.fullNameLabel) },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -471,7 +488,7 @@ fun RoleOnboardingScreen(
                     value = stateRegion,
                     onValueChange = {},
                     readOnly = true,
-                    label = { Text("State / Region") },
+                    label = { Text(s.stateRegionLabel) },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = stateExpanded) },
                     modifier = Modifier
                         .menuAnchor(MenuAnchorType.PrimaryNotEditable)
@@ -498,7 +515,7 @@ fun RoleOnboardingScreen(
             OutlinedTextField(
                 value = district,
                 onValueChange = { district = it },
-                label = { Text("District / Nearest Mandi") },
+                label = { Text(s.districtMandiLabel) },
                 placeholder = { Text("e.g. Sehore, Nashik, Ludhiana") },
                 singleLine = true,
                 modifier = Modifier
@@ -512,7 +529,7 @@ fun RoleOnboardingScreen(
                 value = farmOrBusinessName,
                 onValueChange = { farmOrBusinessName = it },
                 label = {
-                    Text(if (role == UserRole.FARMER) "Farm or Village Name" else "Business / Mandi Shop Name")
+                    Text(if (role == UserRole.FARMER) s.farmNameLabel else s.businessNameLabel)
                 },
                 placeholder = {
                     Text(if (role == UserRole.FARMER) "e.g. Green Valley Farm" else "e.g. FreshHarvest Agro Traders")
@@ -529,7 +546,7 @@ fun RoleOnboardingScreen(
                 value = primaryCrops,
                 onValueChange = { primaryCrops = it },
                 label = {
-                    Text(if (role == UserRole.FARMER) "Main Crops Grown" else "Crops You Source")
+                    Text(if (role == UserRole.FARMER) s.cropsGrownLabel else s.cropsSourcedLabel)
                 },
                 placeholder = { Text("e.g. Wheat, Onion, Tomato, Turmeric") },
                 singleLine = true,
@@ -577,7 +594,7 @@ fun RoleOnboardingScreen(
                         strokeWidth = 2.dp
                     )
                 } else {
-                    Text("Enter Kisan Mitra", fontWeight = FontWeight.SemiBold)
+                    Text(s.enterAppButton, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

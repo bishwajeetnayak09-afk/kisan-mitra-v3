@@ -62,10 +62,16 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.compose.runtime.CompositionLocalProvider
 import com.example.auth.signOut
 import com.example.data.KisanAiRepository
 import com.example.data.KisanRepository
 import com.example.firebase.configureAppCheck
+import com.example.i18n.AppLanguage
+import com.example.i18n.LanguagePickerDialog
+import com.example.i18n.LanguagePreferenceStore
+import com.example.i18n.LocalStrings
+import com.example.i18n.stringsFor
 import com.example.model.CropListing
 import com.example.model.UserProfile
 import com.example.model.UserRole
@@ -97,17 +103,16 @@ const val ROUTE_PROFILE = "profile"
 
 private data class NavTabItem(
     val route: String,
-    val label: String,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector
 )
 
-private val mainNavItems = listOf(
-    NavTabItem(ROUTE_HOME, "Home", Icons.Filled.Home, Icons.Outlined.Home),
-    NavTabItem(ROUTE_MARKET, "Market", Icons.Filled.Storefront, Icons.Outlined.Storefront),
-    NavTabItem(ROUTE_SCHEMES, "Schemes", Icons.Filled.AccountBalance, Icons.Outlined.AccountBalance),
-    NavTabItem(ROUTE_AI, "Kisan AI", Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome),
-    NavTabItem(ROUTE_ORDERS, "Orders", Icons.Filled.ReceiptLong, Icons.Outlined.ReceiptLong)
+private val mainNavRoutes = listOf(
+    NavTabItem(ROUTE_HOME, Icons.Filled.Home, Icons.Outlined.Home),
+    NavTabItem(ROUTE_MARKET, Icons.Filled.Storefront, Icons.Outlined.Storefront),
+    NavTabItem(ROUTE_SCHEMES, Icons.Filled.AccountBalance, Icons.Outlined.AccountBalance),
+    NavTabItem(ROUTE_AI, Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome),
+    NavTabItem(ROUTE_ORDERS, Icons.Filled.ReceiptLong, Icons.Outlined.ReceiptLong)
 )
 
 class MainActivity : ComponentActivity() {
@@ -128,6 +133,11 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun AppContent() {
+    val context = LocalContext.current
+    val languageStore = remember(context) { LanguagePreferenceStore(context) }
+    val currentLanguage by languageStore.language.collectAsStateWithLifecycle()
+    var showLanguageDialog by remember { mutableStateOf(false) }
+
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     var selectedLoginRole by remember { mutableStateOf(UserRole.FARMER) }
 
@@ -139,20 +149,34 @@ fun AppContent() {
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
-    val user = currentUser
-    if (user == null) {
-        AuthScreen(
-            selectedRole = selectedLoginRole,
-            onSelectRole = { selectedLoginRole = it },
-            onAuthSuccess = { currentUser = Firebase.auth.currentUser }
-        )
-    } else {
-        val uid = user.uid
-        key(uid) {
-            AuthenticatedKisanApp(
-                currentUserId = uid,
-                defaultDisplayName = user.displayName ?: "Kisan Friend",
-                initialRoleHint = selectedLoginRole
+    CompositionLocalProvider(LocalStrings provides stringsFor(currentLanguage)) {
+        val user = currentUser
+        if (user == null) {
+            AuthScreen(
+                selectedRole = selectedLoginRole,
+                currentLanguage = currentLanguage,
+                onSelectRole = { selectedLoginRole = it },
+                onOpenLanguagePicker = { showLanguageDialog = true },
+                onAuthSuccess = { currentUser = Firebase.auth.currentUser }
+            )
+        } else {
+            val uid = user.uid
+            key(uid) {
+                AuthenticatedKisanApp(
+                    currentUserId = uid,
+                    defaultDisplayName = user.displayName ?: "Kisan Friend",
+                    initialRoleHint = selectedLoginRole,
+                    currentLanguage = currentLanguage,
+                    onOpenLanguagePicker = { showLanguageDialog = true }
+                )
+            }
+        }
+
+        if (showLanguageDialog) {
+            LanguagePickerDialog(
+                currentLanguage = currentLanguage,
+                onSelect = { languageStore.setLanguage(it) },
+                onDismiss = { showLanguageDialog = false }
             )
         }
     }
@@ -162,7 +186,9 @@ fun AppContent() {
 private fun AuthenticatedKisanApp(
     currentUserId: String,
     defaultDisplayName: String,
-    initialRoleHint: UserRole
+    initialRoleHint: UserRole,
+    currentLanguage: AppLanguage,
+    onOpenLanguagePicker: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -211,6 +237,7 @@ private fun AuthenticatedKisanApp(
         }
 
         is UiState.Error -> {
+            val s = LocalStrings.current
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -221,7 +248,7 @@ private fun AuthenticatedKisanApp(
                     icon = Icons.Filled.Person,
                     title = "Unable to Load Profile",
                     subtitle = pState.message,
-                    actionLabel = "Sign Out",
+                    actionLabel = s.signOutBtn,
                     onAction = { signOut(credentialManager, scope) }
                 )
             }
@@ -243,6 +270,8 @@ private fun AuthenticatedKisanApp(
                     profile = profile,
                     viewModel = viewModel,
                     snackbarHostState = snackbarHostState,
+                    currentLanguage = currentLanguage,
+                    onOpenLanguagePicker = onOpenLanguagePicker,
                     onSignOut = { signOut(credentialManager, scope) }
                 )
             }
@@ -255,8 +284,12 @@ private fun MainScaffold(
     profile: UserProfile,
     viewModel: KisanViewModel,
     snackbarHostState: SnackbarHostState,
+    currentLanguage: AppLanguage,
+    onOpenLanguagePicker: () -> Unit,
     onSignOut: () -> Unit
 ) {
+    val s = LocalStrings.current
+    val languageLabel = "${currentLanguage.englishName} (${currentLanguage.nativeName})"
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: ROUTE_HOME
@@ -297,6 +330,15 @@ private fun MainScaffold(
         }
     }
 
+    fun navLabelFor(route: String): String = when (route) {
+        ROUTE_HOME -> s.navHome
+        ROUTE_MARKET -> s.navMarket
+        ROUTE_SCHEMES -> s.navSchemes
+        ROUTE_AI -> s.navAi
+        ROUTE_ORDERS -> s.navOrders
+        else -> s.navProfile
+    }
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 600.dp
 
@@ -306,18 +348,19 @@ private fun MainScaffold(
             bottomBar = {
                 if (!useRail) {
                     NavigationBar {
-                        mainNavItems.forEach { item ->
+                        mainNavRoutes.forEach { item ->
                             val selected = currentRoute == item.route
+                            val label = navLabelFor(item.route)
                             NavigationBarItem(
                                 selected = selected,
                                 onClick = { navigateTop(item.route) },
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                        contentDescription = item.label
+                                        contentDescription = label
                                     )
                                 },
-                                label = { Text(item.label) },
+                                label = { Text(label) },
                                 modifier = Modifier.testTag("nav_${item.route}")
                             )
                         }
@@ -332,18 +375,19 @@ private fun MainScaffold(
             ) {
                 if (useRail) {
                     NavigationRail {
-                        mainNavItems.forEach { item ->
+                        mainNavRoutes.forEach { item ->
                             val selected = currentRoute == item.route
+                            val label = navLabelFor(item.route)
                             NavigationRailItem(
                                 selected = selected,
                                 onClick = { navigateTop(item.route) },
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                        contentDescription = item.label
+                                        contentDescription = label
                                     )
                                 },
-                                label = { Text(item.label) }
+                                label = { Text(label) }
                             )
                         }
                         NavigationRailItem(
@@ -352,10 +396,10 @@ private fun MainScaffold(
                             icon = {
                                 Icon(
                                     imageVector = if (currentRoute == ROUTE_PROFILE) Icons.Filled.Person else Icons.Outlined.Person,
-                                    contentDescription = "Profile"
+                                    contentDescription = s.navProfile
                                 )
                             },
-                            label = { Text("Profile") }
+                            label = { Text(s.navProfile) }
                         )
                     }
                 }
@@ -372,6 +416,8 @@ private fun MainScaffold(
                             openDemands = openDemands,
                             myOrders = myOrders,
                             savedSchemesCount = savedSchemes.size,
+                            currentLanguage = currentLanguage,
+                            onOpenLanguagePicker = onOpenLanguagePicker,
                             onOpenMarket = { navigateTop(ROUTE_MARKET) },
                             onOpenSchemes = { navigateTop(ROUTE_SCHEMES) },
                             onOpenAiDisease = {
@@ -442,13 +488,13 @@ private fun MainScaffold(
                             chatStreamingText = chatStreamingText,
                             chatError = chatError,
                             onAnalyzeDisease = { crop, region, symptoms, bmp ->
-                                viewModel.analyzeCropDisease(crop, region, symptoms, bmp)
+                                viewModel.analyzeCropDisease(crop, region, symptoms, bmp, languageLabel)
                             },
                             onAnalyzeHarvest = { crop, stage, region, weather ->
-                                viewModel.analyzeHarvestTiming(crop, stage, region, weather)
+                                viewModel.analyzeHarvestTiming(crop, stage, region, weather, languageLabel)
                             },
                             onSendChat = { q, region, roleLabel ->
-                                viewModel.sendChatMessage(q, region, roleLabel)
+                                viewModel.sendChatMessage(q, region, roleLabel, languageLabel)
                             }
                         )
                     }
@@ -470,6 +516,8 @@ private fun MainScaffold(
                             savedSchemesCount = savedSchemes.size,
                             ordersCount = myOrders.size,
                             isSaving = isSaving,
+                            currentLanguage = currentLanguage,
+                            onOpenLanguagePicker = onOpenLanguagePicker,
                             onSaveProfile = { name, role, state, district, org, crops ->
                                 viewModel.saveProfile(name, role, state, district, org, crops)
                             },

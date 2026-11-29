@@ -340,7 +340,8 @@ class KisanViewModel(
         cropName: String,
         region: String,
         symptoms: String,
-        bitmap: Bitmap?
+        bitmap: Bitmap?,
+        languageLabel: String = "English"
     ) {
         if (cropName.isBlank() && symptoms.isBlank() && bitmap == null) {
             _diseaseState.value = AiTaskState.Error("Please upload a crop leaf photo or describe the symptoms.")
@@ -348,7 +349,7 @@ class KisanViewModel(
         }
         viewModelScope.launch {
             _diseaseState.value = AiTaskState.Loading
-            val result = aiRepository.diagnoseCropDisease(cropName, region, symptoms, bitmap)
+            val result = aiRepository.diagnoseCropDisease(cropName, region, symptoms, bitmap, languageLabel)
             result.onSuccess { report ->
                 _diseaseState.value = AiTaskState.Success(report)
             }.onFailure { err ->
@@ -363,7 +364,8 @@ class KisanViewModel(
         cropName: String,
         growthStage: String,
         region: String,
-        soilAndWeather: String
+        soilAndWeather: String,
+        languageLabel: String = "English"
     ) {
         if (cropName.isBlank() || growthStage.isBlank()) {
             _harvestState.value = AiTaskState.Error("Enter both the crop name and its current growth stage.")
@@ -375,7 +377,8 @@ class KisanViewModel(
                 cropName = cropName,
                 growthStage = growthStage,
                 region = region,
-                soilAndWeather = soilAndWeather
+                soilAndWeather = soilAndWeather,
+                languageLabel = languageLabel
             )
             result.onSuccess { report ->
                 _harvestState.value = AiTaskState.Success(report)
@@ -387,7 +390,12 @@ class KisanViewModel(
         }
     }
 
-    fun sendChatMessage(question: String, region: String, roleLabel: String) {
+    fun sendChatMessage(
+        question: String,
+        region: String,
+        roleLabel: String,
+        languageLabel: String = "English"
+    ) {
         val trimmed = question.trim()
         if (trimmed.isEmpty() || _chatStreamingText.value != null) return
 
@@ -414,7 +422,8 @@ class KisanViewModel(
                     userMessage = trimmed,
                     userRegion = region,
                     userRoleLabel = roleLabel,
-                    historyPairs = historyPairs
+                    historyPairs = historyPairs,
+                    languageLabel = languageLabel
                 ).collect { partial ->
                     finalAnswer = partial
                     _chatStreamingText.value = partial

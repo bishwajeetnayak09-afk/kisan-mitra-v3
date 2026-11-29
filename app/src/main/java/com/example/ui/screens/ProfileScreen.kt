@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Agriculture
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -46,6 +47,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.SchemesAndMandiCatalog
+import com.example.i18n.AppLanguage
+import com.example.i18n.LocalStrings
 import com.example.model.UserProfile
 import com.example.model.UserRole
 import com.example.ui.components.BotanicalCanopyHeader
@@ -58,6 +61,8 @@ fun ProfileScreen(
     savedSchemesCount: Int,
     ordersCount: Int,
     isSaving: Boolean,
+    currentLanguage: AppLanguage,
+    onOpenLanguagePicker: () -> Unit,
     onSaveProfile: (
         displayName: String,
         role: UserRole,
@@ -68,6 +73,7 @@ fun ProfileScreen(
     ) -> Unit,
     onSignOut: () -> Unit
 ) {
+    val s = LocalStrings.current
     var role by remember(profile.role) { mutableStateOf(profile.roleEnum()) }
     var displayName by remember(profile.displayName) { mutableStateOf(profile.displayName) }
     var stateRegion by remember(profile.stateRegion) { mutableStateOf(profile.stateRegion) }
@@ -122,12 +128,56 @@ fun ProfileScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             ElevatedCard(
+                onClick = onOpenLanguagePicker,
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("profile_language_card")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Translate,
+                            contentDescription = s.appLanguageSection,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Column {
+                            Text(
+                                text = s.appLanguageSection,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "${currentLanguage.nativeName} (${currentLanguage.englishName})",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    OutlinedButton(onClick = onOpenLanguagePicker) {
+                        Text(s.chooseLanguage)
+                    }
+                }
+            }
+
+            ElevatedCard(
                 shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Account Role & Regional Settings",
+                        text = s.accountSettingsTitle,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -137,14 +187,14 @@ fun ProfileScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         ProfileRoleCard(
-                            label = "Farmer",
+                            label = s.farmerLabel,
                             icon = Icons.Filled.Agriculture,
                             selected = role == UserRole.FARMER,
                             modifier = Modifier.weight(1f),
                             onClick = { role = UserRole.FARMER }
                         )
                         ProfileRoleCard(
-                            label = "Buyer",
+                            label = s.buyerLabel,
                             icon = Icons.Filled.Storefront,
                             selected = role == UserRole.BUYER,
                             modifier = Modifier.weight(1f),
@@ -155,7 +205,7 @@ fun ProfileScreen(
                     OutlinedTextField(
                         value = displayName,
                         onValueChange = { displayName = it },
-                        label = { Text("Full Name") },
+                        label = { Text(s.fullNameLabel) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -168,7 +218,7 @@ fun ProfileScreen(
                             value = stateRegion,
                             onValueChange = {},
                             readOnly = true,
-                            label = { Text("State / Region") },
+                            label = { Text(s.stateRegionLabel) },
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = stateExpanded) },
                             modifier = Modifier
                                 .menuAnchor(MenuAnchorType.PrimaryNotEditable)
@@ -193,7 +243,7 @@ fun ProfileScreen(
                     OutlinedTextField(
                         value = district,
                         onValueChange = { district = it },
-                        label = { Text("District / Mandi") },
+                        label = { Text(s.districtMandiLabel) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -201,7 +251,7 @@ fun ProfileScreen(
                     OutlinedTextField(
                         value = farmOrBusinessName,
                         onValueChange = { farmOrBusinessName = it },
-                        label = { Text(if (role == UserRole.FARMER) "Farm / Village Name" else "Business Name") },
+                        label = { Text(if (role == UserRole.FARMER) s.farmNameLabel else s.businessNameLabel) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -209,7 +259,7 @@ fun ProfileScreen(
                     OutlinedTextField(
                         value = primaryCrops,
                         onValueChange = { primaryCrops = it },
-                        label = { Text("Primary Crops") },
+                        label = { Text(if (role == UserRole.FARMER) s.cropsGrownLabel else s.cropsSourcedLabel) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -228,7 +278,7 @@ fun ProfileScreen(
                         if (isSaving) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                         } else {
-                            Text("Save Profile Changes", fontWeight = FontWeight.SemiBold)
+                            Text(s.saveProfileBtn, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -244,7 +294,7 @@ fun ProfileScreen(
             ) {
                 Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Sign Out")
+                Text(s.signOutBtn)
             }
         }
     }

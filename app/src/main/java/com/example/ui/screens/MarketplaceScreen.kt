@@ -70,6 +70,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.SchemesAndMandiCatalog
+import com.example.i18n.LocalStrings
 import com.example.model.BuyerDemand
 import com.example.model.CropListing
 import com.example.model.MandiHubInfo
@@ -97,6 +98,7 @@ fun MarketplaceScreen(
     onStartCheckout: (CropListing) -> Unit,
     onAskAiForMandi: (MandiHubInfo) -> Unit
 ) {
+    val s = LocalStrings.current
     val isFarmer = profile.roleEnum() == UserRole.FARMER
     var selectedTab by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
@@ -104,7 +106,7 @@ fun MarketplaceScreen(
     var showCreateListingDialog by remember { mutableStateOf(false) }
     var showCreateDemandDialog by remember { mutableStateOf(false) }
 
-    val tabs = listOf("Direct Crops", "Buyer Demands", "Mandi Hubs")
+    val tabs = listOf(s.tabDirectCrops, s.tabBuyerDemands, s.tabMandiHubs)
 
     Scaffold(
         floatingActionButton = {
@@ -112,7 +114,7 @@ fun MarketplaceScreen(
                 ExtendedFloatingActionButton(
                     onClick = { showCreateListingDialog = true },
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                    text = { Text("List Harvest") },
+                    text = { Text(s.listHarvestFab) },
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = Color.White,
                     modifier = Modifier.testTag("fab_list_harvest")
@@ -121,7 +123,7 @@ fun MarketplaceScreen(
                 ExtendedFloatingActionButton(
                     onClick = { showCreateDemandDialog = true },
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                    text = { Text("Post Demand") },
+                    text = { Text(s.postDemandFab) },
                     containerColor = MaterialTheme.colorScheme.secondary,
                     contentColor = Color.White,
                     modifier = Modifier.testTag("fab_post_demand")
@@ -130,7 +132,7 @@ fun MarketplaceScreen(
                 ExtendedFloatingActionButton(
                     onClick = { showCreateDemandDialog = true },
                     icon = { Icon(Icons.Filled.Storefront, contentDescription = null) },
-                    text = { Text("Post Bulk Need") },
+                    text = { Text(s.postDemandFab) },
                     containerColor = MaterialTheme.colorScheme.secondary,
                     contentColor = Color.White,
                     modifier = Modifier.testTag("fab_post_bulk_need")
@@ -152,17 +154,13 @@ fun MarketplaceScreen(
             ) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                     Text(
-                        text = "Direct Farm & Mandi Market",
+                        text = s.marketHeaderTitle,
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = if (isFarmer) {
-                            "Publish harvests, connect with direct buyers & check Mandi hubs."
-                        } else {
-                            "Buy fresh farm produce directly or post wholesale Mandi requirements."
-                        },
+                        text = if (isFarmer) s.marketFarmerSub else s.marketBuyerSub,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -170,7 +168,7 @@ fun MarketplaceScreen(
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = { Text("Search crop, state, or Mandi hub...") },
+                        placeholder = { Text(s.marketSearchPlaceholder) },
                         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
@@ -483,7 +481,7 @@ private fun CropListingCard(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Buy Direct")
+                        Text(LocalStrings.current.buyDirectBtn)
                     }
                 }
             }
@@ -596,7 +594,7 @@ private fun BuyerDemandsTab(
                             }
                         } else if (isFarmer && demand.status == "open") {
                             Button(onClick = onOfferHarvest) {
-                                Text("List Matching Harvest for Buyer")
+                                Text(LocalStrings.current.listMatchingHarvestBtn)
                             }
                         }
                     }
@@ -687,7 +685,7 @@ private fun MandiHubsTab(
                     OutlinedButton(onClick = { onAskAiForMandi(hub) }) {
                         Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Ask AI: Best Selling Strategy Here")
+                        Text(LocalStrings.current.askAiMandiBtn)
                     }
                 }
             }
@@ -856,7 +854,7 @@ private fun CreateListingDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(LocalStrings.current.cancel) }
         }
     )
 }
@@ -982,7 +980,7 @@ private fun CreateDemandDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(LocalStrings.current.cancel) }
         }
     )
 }

@@ -69,6 +69,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.i18n.LocalStrings
 import com.example.model.CropDiseaseReport
 import com.example.model.HarvestAdviceReport
 import com.example.model.UserProfile
@@ -91,8 +92,9 @@ fun AiAdvisorScreen(
     onAnalyzeHarvest: (cropName: String, growthStage: String, region: String, weather: String) -> Unit,
     onSendChat: (question: String, region: String, roleLabel: String) -> Unit
 ) {
+    val s = LocalStrings.current
     var selectedMode by remember(initialMode) { mutableIntStateOf(initialMode) }
-    val tabs = listOf("Crop Doctor", "Harvest & Price", "Kisan Chat")
+    val tabs = listOf(s.tabCropDoctor, s.tabHarvestPrice, s.tabKisanChat)
 
     LaunchedEffect(prefilledQuestion) {
         if (!prefilledQuestion.isNullOrBlank()) {
@@ -129,12 +131,12 @@ fun AiAdvisorScreen(
                 )
                 Column {
                     Text(
-                        text = "Kisan Mitra AI Advisor",
+                        text = s.aiTitle,
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "Powered by Gemini AI • Region: ${profile.stateRegion}",
+                        text = s.aiSubtitle(profile.stateRegion),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -254,6 +256,7 @@ private fun CropDoctorPane(
                         }
                     }
 
+                    val s = LocalStrings.current
                     OutlinedButton(
                         onClick = {
                             photoPickerLauncher.launch(
@@ -266,7 +269,7 @@ private fun CropDoctorPane(
                     ) {
                         Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(if (selectedBitmap == null) "Pick Leaf / Crop Photo" else "Change Selected Photo")
+                        Text(if (selectedBitmap == null) s.pickLeafPhotoBtn else s.changeLeafPhotoBtn)
                     }
 
                     OutlinedTextField(
@@ -300,11 +303,11 @@ private fun CropDoctorPane(
                         if (diseaseState is AiTaskState.Loading) {
                             CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Analyzing Crop Health...")
+                            Text(s.analyzingCropBtn)
                         } else {
                             Icon(Icons.Filled.AutoAwesome, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Diagnose Crop Issue")
+                            Text(s.diagnoseCropBtn)
                         }
                     }
                 }
@@ -461,7 +464,7 @@ private fun HarvestAdvisorPane(
                         } else {
                             Icon(Icons.Filled.Storefront, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Suggest Harvest Time & Fair Mandi Price")
+                            Text(LocalStrings.current.suggestHarvestBtn)
                         }
                     }
                 }
@@ -635,7 +638,7 @@ private fun KisanChatPane(
             OutlinedTextField(
                 value = inputText,
                 onValueChange = { inputText = it },
-                placeholder = { Text("Ask about schemes, crops, or Mandi prices...") },
+                placeholder = { Text(LocalStrings.current.chatPlaceholder) },
                 modifier = Modifier
                     .weight(1f)
                     .testTag("ai_chat_input"),

@@ -51,6 +51,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.SchemesAndMandiCatalog
+import com.example.i18n.AppLanguage
+import com.example.i18n.LanguageSelectorPill
+import com.example.i18n.LocalStrings
 import com.example.model.BuyerDemand
 import com.example.model.CropListing
 import com.example.model.OrderTransaction
@@ -67,6 +70,8 @@ fun HomeDashboardScreen(
     openDemands: List<BuyerDemand>,
     myOrders: List<OrderTransaction>,
     savedSchemesCount: Int,
+    currentLanguage: AppLanguage,
+    onOpenLanguagePicker: () -> Unit,
     onOpenMarket: () -> Unit,
     onOpenSchemes: () -> Unit,
     onOpenAiDisease: () -> Unit,
@@ -74,6 +79,7 @@ fun HomeDashboardScreen(
     onOpenOrders: () -> Unit,
     onOpenProfile: () -> Unit
 ) {
+    val s = LocalStrings.current
     val role = profile.roleEnum()
     val isFarmer = role == UserRole.FARMER
 
@@ -112,7 +118,7 @@ fun HomeDashboardScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Namaste, ${profile.displayName.substringBefore(" ")}",
+                                text = s.namasteGreeting(profile.displayName.substringBefore(" ")),
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = Color.White
                             )
@@ -132,12 +138,23 @@ fun HomeDashboardScreen(
                                 )
                             }
                         }
-                        Surface(
-                            onClick = onOpenProfile,
-                            color = Color.Transparent,
-                            modifier = Modifier.testTag("home_role_badge")
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            RoleBadge(role = role)
+                            LanguageSelectorPill(
+                                currentLanguage = currentLanguage,
+                                onClick = onOpenLanguagePicker,
+                                containerColor = Color.White.copy(alpha = 0.2f),
+                                contentColor = Color.White
+                            )
+                            Surface(
+                                onClick = onOpenProfile,
+                                color = Color.Transparent,
+                                modifier = Modifier.testTag("home_role_badge")
+                            ) {
+                                RoleBadge(role = role)
+                            }
                         }
                     }
 
@@ -149,17 +166,17 @@ fun HomeDashboardScreen(
                     ) {
                         HeaderStatPill(
                             value = activeListings.size.toString(),
-                            label = "Live Crops",
+                            label = s.statLiveCrops,
                             modifier = Modifier.weight(1f)
                         )
                         HeaderStatPill(
                             value = openDemands.size.toString(),
-                            label = "Buyer Demands",
+                            label = s.statBuyerDemands,
                             modifier = Modifier.weight(1f)
                         )
                         HeaderStatPill(
                             value = myOrders.size.toString(),
-                            label = "Escrow Orders",
+                            label = s.statEscrowOrders,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -215,32 +232,24 @@ fun HomeDashboardScreen(
                                 .fillMaxWidth(0.78f)
                         ) {
                             Text(
-                                text = if (isFarmer) {
-                                    "Sell Harvest Direct to Buyers"
-                                } else {
-                                    "Source Fresh Directly From Farms"
-                                },
+                                text = if (isFarmer) s.sellHarvestHeroTitle else s.buyHarvestHeroTitle,
                                 style = MaterialTheme.typography.titleLarge,
                                 color = Color.White
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = if (isFarmer) {
-                                    "Connect with wholesale traders & consumers at fair Mandi rates with zero middlemen."
-                                } else {
-                                    "Order verified farm harvests with escrow-protected UPI & NetBanking checkout."
-                                },
+                                text = if (isFarmer) s.sellHarvestHeroSub else s.buyHarvestHeroSub,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color.White.copy(alpha = 0.92f)
                             )
                             Spacer(modifier = Modifier.height(10.dp))
-                            EscrowTrustPill()
+                            EscrowTrustPill(text = s.escrowProtectedPill)
                         }
                     }
                 }
 
                 Text(
-                    text = "Quick Farm & Market Tools",
+                    text = s.quickToolsTitle,
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onBackground
                 )
@@ -250,8 +259,8 @@ fun HomeDashboardScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     QuickActionTile(
-                        title = "AI Crop Doctor",
-                        subtitle = "Photo disease scan",
+                        title = s.aiCropDoctorTitle,
+                        subtitle = s.aiCropDoctorSub,
                         icon = Icons.Filled.BugReport,
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         iconTint = MaterialTheme.colorScheme.primary,
@@ -261,8 +270,8 @@ fun HomeDashboardScreen(
                         onClick = onOpenAiDisease
                     )
                     QuickActionTile(
-                        title = "Harvest Advisor",
-                        subtitle = "Best time & price",
+                        title = s.harvestAdvisorTitle,
+                        subtitle = s.harvestAdvisorSub,
                         icon = Icons.Filled.Schedule,
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                         iconTint = MaterialTheme.colorScheme.secondary,
@@ -278,8 +287,8 @@ fun HomeDashboardScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     QuickActionTile(
-                        title = "Govt Schemes",
-                        subtitle = "${regionalSchemes.size} for ${profile.stateRegion}",
+                        title = s.govtSchemesTitle,
+                        subtitle = s.schemesCountSub(regionalSchemes.size, profile.stateRegion),
                         icon = Icons.Filled.AccountBalance,
                         containerColor = Color(0xFFE0F2F1),
                         iconTint = Color(0xFF00695C),
@@ -289,8 +298,8 @@ fun HomeDashboardScreen(
                         onClick = onOpenSchemes
                     )
                     QuickActionTile(
-                        title = "Orders & Escrow",
-                        subtitle = "${myOrders.size} transactions",
+                        title = s.ordersEscrowTitle,
+                        subtitle = s.transactionsCountSub(myOrders.size),
                         icon = Icons.Filled.ReceiptLong,
                         containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                         iconTint = MaterialTheme.colorScheme.tertiary,
@@ -318,7 +327,7 @@ fun HomeDashboardScreen(
                                 tint = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = "Top Subsidies in ${profile.stateRegion}",
+                                text = s.topSubsidiesIn(profile.stateRegion),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -352,7 +361,7 @@ fun HomeDashboardScreen(
                             onClick = onOpenSchemes,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Explore All ${regionalSchemes.size} Regional Schemes ($savedSchemesCount Saved)")
+                            Text(s.exploreAllSchemesBtn(regionalSchemes.size, savedSchemesCount))
                             Spacer(modifier = Modifier.width(6.dp))
                             Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
                         }
@@ -376,7 +385,7 @@ fun HomeDashboardScreen(
                                 tint = MaterialTheme.colorScheme.secondary
                             )
                             Text(
-                                text = "Wholesale Mandi Spotlight",
+                                text = s.mandiSpotlightTitle,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -407,7 +416,7 @@ fun HomeDashboardScreen(
                         ) {
                             Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (isFarmer) "Connect with Direct & Mandi Buyers" else "Browse Fresh Farm Harvests")
+                            Text(if (isFarmer) s.connectBuyersBtn else s.browseHarvestsBtn)
                         }
                     }
                 }
