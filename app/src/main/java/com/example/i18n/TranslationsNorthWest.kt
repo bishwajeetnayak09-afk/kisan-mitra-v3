@@ -106,7 +106,25 @@ fun hindiStrings() = AppStrings(
     accountSettingsTitle = "खाता भूमिका और क्षेत्रीय सेटिंग्स",
     saveProfileBtn = "प्रोफ़ाइल सहेजें",
     signOutBtn = "साइन आउट करें",
-    appLanguageSection = "ऐप की भाषा"
+    appLanguageSection = "ऐप की भाषा",
+
+    profitCalcTitle = "मुनाफा कैलकुलेटर",
+    profitCalcSub = "सीधा बनाम मंडी शुद्ध आय",
+    cropCalendarTitle = "फसल कैलेंडर",
+    cropCalendarSub = "खरीफ, रबी और जायद",
+    organicOnlyFilter = "केवल जैविक",
+    sortNewest = "नवीनतम",
+    sortPriceLowHigh = "दाम: कम से ज्यादा",
+    sortPriceHighLow = "दाम: ज्यादा से कम",
+    editListingBtn = "स्टॉक व दाम बदलें",
+    markSoldOutBtn = "स्टॉक समाप्त",
+    retryBtn = "पुनः प्रयास",
+    clearChatBtn = "चैट साफ़ करें",
+    activeEscrowLabel = "एस्क्रो में सुरक्षित",
+    releasedEscrowLabel = "भुगतान प्राप्त",
+    stepConfirmed = "पक्का",
+    stepDispatched = "रवाना",
+    stepDelivered = "पहुँचा"
 )
 
 fun marathiStrings() = AppStrings(
@@ -215,7 +233,25 @@ fun marathiStrings() = AppStrings(
     accountSettingsTitle = "खाते भूमिका व प्रादेशिक सेटिंग्ज",
     saveProfileBtn = "प्रोफाइल जतन करा",
     signOutBtn = "साइन आउट",
-    appLanguageSection = "अ‍ॅपची भाषा"
+    appLanguageSection = "अ‍ॅपची भाषा",
+
+    profitCalcTitle = "नफा कॅल्क्युलेटर",
+    profitCalcSub = "थेट विरुद्ध मंडी निव्वळ नफा",
+    cropCalendarTitle = "पीक दिनदर्शिका",
+    cropCalendarSub = "खरीप, रब्बी आणि उन्हाळी",
+    organicOnlyFilter = "फक्त सेंद्रिय",
+    sortNewest = "नवीनतम",
+    sortPriceLowHigh = "दर: कमी ते जास्त",
+    sortPriceHighLow = "दर: जास्त ते कमी",
+    editListingBtn = "साठा व दर बदला",
+    markSoldOutBtn = "संपले म्हणून नोंदवा",
+    retryBtn = "पुन्हा प्रयत्न",
+    clearChatBtn = "चॅट पुसा",
+    activeEscrowLabel = "एस्क्रोमध्ये",
+    releasedEscrowLabel = "मुक्त केले",
+    stepConfirmed = "निश्चित",
+    stepDispatched = "पाठवले",
+    stepDelivered = "पोहोचले"
 )
 
 fun punjabiStrings() = AppStrings(
@@ -324,7 +360,25 @@ fun punjabiStrings() = AppStrings(
     accountSettingsTitle = "ਖਾਤਾ ਭੂਮਿਕਾ ਅਤੇ ਖੇਤਰੀ ਸੈਟਿੰਗਾਂ",
     saveProfileBtn = "ਪ੍ਰੋਫਾਈਲ ਸੁਰੱਖਿਅਤ ਕਰੋ",
     signOutBtn = "ਸਾਈਨ ਆਊਟ",
-    appLanguageSection = "ਐਪ ਦੀ ਭਾਸ਼ਾ"
+    appLanguageSection = "ਐਪ ਦੀ ਭਾਸ਼ਾ",
+
+    profitCalcTitle = "ਮੁਨਾਫ਼ਾ ਕੈਲਕੁਲੇਟਰ",
+    profitCalcSub = "ਸਿੱਧਾ ਬਨਾਮ ਮੰਡੀ ਕਮਾਈ",
+    cropCalendarTitle = "ਫ਼ਸਲ ਕੈਲੰਡਰ",
+    cropCalendarSub = "ਸਾਉਣੀ, ਹਾੜ੍ਹੀ ਤੇ ਜ਼ੈਦ",
+    organicOnlyFilter = "ਸਿਰਫ਼ ਜੈਵਿਕ",
+    sortNewest = "ਨਵੀਨਤਮ",
+    sortPriceLowHigh = "ਰੇਟ: ਘੱਟ ਤੋਂ ਵੱਧ",
+    sortPriceHighLow = "ਰੇਟ: ਵੱਧ ਤੋਂ ਘੱਟ",
+    editListingBtn = "ਸਟਾਕ ਅਤੇ ਰੇਟ ਬਦਲੋ",
+    markSoldOutBtn = "ਵਿਕ ਗਿਆ",
+    retryBtn = "ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼",
+    clearChatBtn = "ਚੈਟ ਸਾਫ਼ ਕਰੋ",
+    activeEscrowLabel = "ਐਸਕ੍ਰੋ ਵਿੱਚ",
+    releasedEscrowLabel = "ਜਾਰੀ ਕੀਤਾ",
+    stepConfirmed = "ਪੱਕਾ",
+    stepDispatched = "ਰਵਾਨਾ",
+    stepDelivered = "ਪਹੁੰਚਿਆ"
 )
 
 fun gujaratiStrings() = AppStrings(
@@ -433,5 +487,23 @@ fun gujaratiStrings() = AppStrings(
     accountSettingsTitle = "ખાતાની ભૂમિકા અને પ્રાદેશિક સેટિંગ્સ",
     saveProfileBtn = "પ્રોફાઇલ સાચવો",
     signOutBtn = "સાઇન આઉટ",
-    appLanguageSection = "એપ્લિકેશન ભાષા"
+    appLanguageSection = "એપ્લિકેશન ભાષા",
+
+    profitCalcTitle = "નફો કેલ્ક્યુલેટર",
+    profitCalcSub = "સીધું વિરુદ્ધ મંડી આવક",
+    cropCalendarTitle = "પાક કેલેન્ડર",
+    cropCalendarSub = "ખરીફ, રવિ અને ઉનાળુ",
+    organicOnlyFilter = "ફક્ત ઓર્ગેનિક",
+    sortNewest = "નવીનતમ",
+    sortPriceLowHigh = "ભાવ: ઓછાથી વધુ",
+    sortPriceHighLow = "ભાવ: વધુથી ઓછા",
+    editListingBtn = "સ્ટોક અને ભાવ બદલો",
+    markSoldOutBtn = "વેચાઈ ગયું",
+    retryBtn = "ફરી પ્રયાસ",
+    clearChatBtn = "ચેટ સાફ કરો",
+    activeEscrowLabel = "એસ્ક્રોમાં",
+    releasedEscrowLabel = "ચૂકવાયેલ",
+    stepConfirmed = "પુષ્ટિ",
+    stepDispatched = "રવાના",
+    stepDelivered = "પહોંચ્યું"
 )

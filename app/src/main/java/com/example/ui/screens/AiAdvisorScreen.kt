@@ -25,21 +25,24 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Eco
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Button
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,6 +53,7 @@ import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,6 +71,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.i18n.LocalStrings
@@ -75,12 +80,14 @@ import com.example.model.HarvestAdviceReport
 import com.example.model.UserProfile
 import com.example.ui.AiTaskState
 import com.example.ui.ChatMessage
+import com.example.ui.components.KisanCard
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AiAdvisorScreen(
     profile: UserProfile,
     initialMode: Int,
+    navigationTick: Int,
     prefilledQuestion: String?,
     onConsumePrefilledQuestion: () -> String?,
     diseaseState: AiTaskState<CropDiseaseReport>,
@@ -90,11 +97,17 @@ fun AiAdvisorScreen(
     chatError: String?,
     onAnalyzeDisease: (cropName: String, region: String, symptoms: String, bitmap: Bitmap?) -> Unit,
     onAnalyzeHarvest: (cropName: String, growthStage: String, region: String, weather: String) -> Unit,
-    onSendChat: (question: String, region: String, roleLabel: String) -> Unit
+    onSendChat: (question: String, region: String, roleLabel: String) -> Unit,
+    onRetryChat: () -> Unit,
+    onClearChat: () -> Unit
 ) {
     val s = LocalStrings.current
-    var selectedMode by remember(initialMode) { mutableIntStateOf(initialMode) }
+    var selectedMode by remember { mutableIntStateOf(initialMode) }
     val tabs = listOf(s.tabCropDoctor, s.tabHarvestPrice, s.tabKisanChat)
+
+    LaunchedEffect(initialMode, navigationTick) {
+        selectedMode = initialMode
+    }
 
     LaunchedEffect(prefilledQuestion) {
         if (!prefilledQuestion.isNullOrBlank()) {
@@ -122,24 +135,42 @@ fun AiAdvisorScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Icon(
-                    imageVector = Icons.Filled.AutoAwesome,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Column {
-                    Text(
-                        text = s.aiTitle,
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.primary
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.AutoAwesome,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
                     )
-                    Text(
-                        text = s.aiSubtitle(profile.stateRegion),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Column {
+                        Text(
+                            text = s.aiTitle,
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = s.aiSubtitle(profile.stateRegion),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                if (selectedMode == 2 && (chatMessages.isNotEmpty() || chatError != null) && chatStreamingText == null) {
+                    IconButton(
+                        onClick = onClearChat,
+                        modifier = Modifier.testTag("ai_clear_chat_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.DeleteSweep,
+                            contentDescription = s.clearChatBtn,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
 
@@ -173,7 +204,8 @@ fun AiAdvisorScreen(
                 messages = chatMessages,
                 streamingText = chatStreamingText,
                 error = chatError,
-                onSend = { q -> onSendChat(q, profile.stateRegion, profile.roleEnum().label) }
+                onSend = { q -> onSendChat(q, profile.stateRegion, profile.roleEnum().label) },
+                onRetry = onRetryChat
             )
         }
     }
@@ -185,12 +217,12 @@ private fun CropDoctorPane(
     diseaseState: AiTaskState<CropDiseaseReport>,
     onAnalyze: (cropName: String, region: String, symptoms: String, bitmap: Bitmap?) -> Unit
 ) {
+    val s = LocalStrings.current
     val context = LocalContext.current
     var cropName by remember { mutableStateOf("") }
     var symptoms by remember { mutableStateOf("") }
     var selectedBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
-    // Zero-permission Android Photo Picker (Play Policy compliant)
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
         onResult = { uri: Uri? ->
@@ -223,10 +255,7 @@ private fun CropDoctorPane(
                 .widthIn(max = 720.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            ElevatedCard(
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
+            KisanCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Filled.BugReport, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -236,7 +265,7 @@ private fun CropDoctorPane(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(170.dp)
+                            .height(165.dp)
                             .clip(RoundedCornerShape(16.dp))
                     ) {
                         if (selectedBitmap != null) {
@@ -256,7 +285,6 @@ private fun CropDoctorPane(
                         }
                     }
 
-                    val s = LocalStrings.current
                     OutlinedButton(
                         onClick = {
                             photoPickerLauncher.launch(
@@ -315,26 +343,16 @@ private fun CropDoctorPane(
 
             when (diseaseState) {
                 is AiTaskState.Error -> {
-                    Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = diseaseState.message,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(14.dp)
-                        )
-                    }
+                    AiErrorCard(
+                        message = diseaseState.message,
+                        retryLabel = s.retryBtn,
+                        onRetry = { onAnalyze(cropName, region, symptoms, selectedBitmap) }
+                    )
                 }
 
                 is AiTaskState.Success -> {
                     val r = diseaseState.data
-                    ElevatedCard(
-                        shape = MaterialTheme.shapes.large,
-                        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
-                    ) {
+                    KisanCard(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -392,6 +410,7 @@ private fun HarvestAdvisorPane(
     harvestState: AiTaskState<HarvestAdviceReport>,
     onAnalyze: (cropName: String, growthStage: String, region: String, weather: String) -> Unit
 ) {
+    val s = LocalStrings.current
     var cropName by remember { mutableStateOf("") }
     var growthStage by remember { mutableStateOf("") }
     var soilAndWeather by remember { mutableStateOf("") }
@@ -409,10 +428,7 @@ private fun HarvestAdvisorPane(
                 .widthIn(max = 720.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            ElevatedCard(
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
+            KisanCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Filled.Schedule, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
@@ -464,7 +480,7 @@ private fun HarvestAdvisorPane(
                         } else {
                             Icon(Icons.Filled.Storefront, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(LocalStrings.current.suggestHarvestBtn)
+                            Text(s.suggestHarvestBtn)
                         }
                     }
                 }
@@ -472,25 +488,16 @@ private fun HarvestAdvisorPane(
 
             when (harvestState) {
                 is AiTaskState.Error -> {
-                    Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = harvestState.message,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(14.dp)
-                        )
-                    }
+                    AiErrorCard(
+                        message = harvestState.message,
+                        retryLabel = s.retryBtn,
+                        onRetry = { onAnalyze(cropName, growthStage, region, soilAndWeather) }
+                    )
                 }
 
                 is AiTaskState.Success -> {
                     val r = harvestState.data
-                    ElevatedCard(
-                        shape = MaterialTheme.shapes.large,
-                        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
-                    ) {
+                    KisanCard(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
                                 text = "${r.cropName} — Harvest Plan",
@@ -543,15 +550,34 @@ private fun KisanChatPane(
     messages: List<ChatMessage>,
     streamingText: String?,
     error: String?,
-    onSend: (String) -> Unit
+    onSend: (String) -> Unit,
+    onRetry: () -> Unit
 ) {
+    val s = LocalStrings.current
     var inputText by remember { mutableStateOf("") }
+    val listState = rememberLazyListState()
+
     val suggestions = remember(region) {
         listOf(
             "Which govt subsidies are open for farmers in $region?",
             "How do I sell directly to wholesale APMC buyers without middlemen?",
             "Best organic fertilizer schedule for winter wheat?"
         )
+    }
+
+    LaunchedEffect(messages.size, streamingText, error) {
+        val total = messages.size + (if (streamingText != null) 1 else 0) + (if (error != null) 1 else 0)
+        if (total > 0) {
+            listState.animateScrollToItem((total - 1).coerceAtLeast(0))
+        }
+    }
+
+    fun submitInput() {
+        val q = inputText.trim()
+        if (q.isNotEmpty() && streamingText == null) {
+            inputText = ""
+            onSend(q)
+        }
     }
 
     Column(
@@ -562,6 +588,7 @@ private fun KisanChatPane(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
@@ -570,10 +597,7 @@ private fun KisanChatPane(
         ) {
             if (messages.isEmpty() && streamingText == null) {
                 item {
-                    ElevatedCard(
-                        shape = MaterialTheme.shapes.large,
-                        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
-                    ) {
+                    KisanCard(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Icon(Icons.Filled.Eco, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
@@ -612,18 +636,11 @@ private fun KisanChatPane(
 
             if (error != null) {
                 item {
-                    Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = error,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
+                    AiErrorCard(
+                        message = error,
+                        retryLabel = s.retryBtn,
+                        onRetry = onRetry
+                    )
                 }
             }
         }
@@ -638,26 +655,28 @@ private fun KisanChatPane(
             OutlinedTextField(
                 value = inputText,
                 onValueChange = { inputText = it },
-                placeholder = { Text(LocalStrings.current.chatPlaceholder) },
+                placeholder = { Text(s.chatPlaceholder) },
                 modifier = Modifier
                     .weight(1f)
                     .testTag("ai_chat_input"),
                 maxLines = 3,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { submitInput() }),
                 shape = RoundedCornerShape(18.dp)
             )
             IconButton(
-                onClick = {
-                    val q = inputText.trim()
-                    if (q.isNotEmpty()) {
-                        inputText = ""
-                        onSend(q)
-                    }
-                },
+                onClick = { submitInput() },
                 enabled = inputText.isNotBlank() && streamingText == null,
                 modifier = Modifier
                     .size(48.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.primary)
+                    .background(
+                        if (inputText.isNotBlank() && streamingText == null) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+                        }
+                    )
                     .testTag("ai_chat_send_button")
             ) {
                 Icon(
@@ -665,6 +684,44 @@ private fun KisanChatPane(
                     contentDescription = "Send question",
                     tint = Color.White
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiErrorCard(
+    message: String,
+    retryLabel: String,
+    onRetry: () -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = message,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            TextButton(onClick = onRetry) {
+                Icon(
+                    imageVector = Icons.Filled.Refresh,
+                    contentDescription = retryLabel,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(retryLabel, fontWeight = FontWeight.Bold)
             }
         }
     }

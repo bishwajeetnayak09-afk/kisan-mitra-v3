@@ -260,6 +260,8 @@ private fun AuthenticatedKisanApp(
                 RoleOnboardingScreen(
                     defaultDisplayName = defaultDisplayName,
                     initialRole = initialRoleHint,
+                    currentLanguage = currentLanguage,
+                    onOpenLanguagePicker = onOpenLanguagePicker,
                     isSaving = isSaving,
                     onSaveProfile = { name, role, state, district, org, crops ->
                         viewModel.saveProfile(name, role, state, district, org, crops)
@@ -311,6 +313,7 @@ private fun MainScaffold(
     val prefilledAiQuestion by viewModel.prefilledAiQuestion.collectAsStateWithLifecycle()
 
     var aiInitialMode by remember { mutableIntStateOf(0) }
+    var aiNavigationTick by remember { mutableIntStateOf(0) }
     var checkoutListing by remember { mutableStateOf<CropListing?>(null) }
 
     val savedSchemes = (savedSchemesState as? UiState.Success)?.data ?: emptyList()
@@ -422,10 +425,18 @@ private fun MainScaffold(
                             onOpenSchemes = { navigateTop(ROUTE_SCHEMES) },
                             onOpenAiDisease = {
                                 aiInitialMode = 0
+                                aiNavigationTick += 1
                                 navigateTop(ROUTE_AI)
                             },
                             onOpenAiHarvest = {
                                 aiInitialMode = 1
+                                aiNavigationTick += 1
+                                navigateTop(ROUTE_AI)
+                            },
+                            onOpenAiCropPlan = { cropName, season ->
+                                aiInitialMode = 2
+                                aiNavigationTick += 1
+                                viewModel.queueSeasonalCropPlanForAi(cropName, season, profile.stateRegion)
                                 navigateTop(ROUTE_AI)
                             },
                             onOpenOrders = { navigateTop(ROUTE_ORDERS) },
@@ -443,12 +454,16 @@ private fun MainScaffold(
                             isSaving = isSaving,
                             onCreateListing = { listing, done -> viewModel.createListing(listing, done) },
                             onUpdateListingStatus = { id, st -> viewModel.updateListingStatus(id, st) },
+                            onUpdateListingDetails = { id, price, qty, st, done ->
+                                viewModel.updateListingDetails(id, price, qty, st, done)
+                            },
                             onDeleteListing = { id -> viewModel.deleteListing(id) },
                             onCreateDemand = { demand, done -> viewModel.createBuyerDemand(demand, done) },
                             onCloseDemand = { id -> viewModel.closeDemand(id) },
                             onStartCheckout = { listing -> checkoutListing = listing },
                             onAskAiForMandi = { hub ->
                                 aiInitialMode = 2
+                                aiNavigationTick += 1
                                 viewModel.queueMandiQuestionForAi(hub.name, hub.keyCrops)
                                 navigateTop(ROUTE_AI)
                             }
@@ -470,6 +485,7 @@ private fun MainScaffold(
                             },
                             onAskAiAboutScheme = { scheme ->
                                 aiInitialMode = 2
+                                aiNavigationTick += 1
                                 viewModel.queueSchemeQuestionForAi(scheme.title, profile.stateRegion)
                                 navigateTop(ROUTE_AI)
                             }
@@ -480,6 +496,7 @@ private fun MainScaffold(
                         AiAdvisorScreen(
                             profile = profile,
                             initialMode = aiInitialMode,
+                            navigationTick = aiNavigationTick,
                             prefilledQuestion = prefilledAiQuestion,
                             onConsumePrefilledQuestion = { viewModel.consumePrefilledAiQuestion() },
                             diseaseState = diseaseState,
@@ -495,7 +512,9 @@ private fun MainScaffold(
                             },
                             onSendChat = { q, region, roleLabel ->
                                 viewModel.sendChatMessage(q, region, roleLabel, languageLabel)
-                            }
+                            },
+                            onRetryChat = { viewModel.retryLastChat() },
+                            onClearChat = { viewModel.clearChat() }
                         )
                     }
 

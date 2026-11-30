@@ -394,6 +394,8 @@ private fun RoleLoginOptionCard(
 fun RoleOnboardingScreen(
     defaultDisplayName: String,
     initialRole: UserRole,
+    currentLanguage: AppLanguage,
+    onOpenLanguagePicker: () -> Unit,
     isSaving: Boolean,
     onSaveProfile: (
         displayName: String,
@@ -432,6 +434,16 @@ fun RoleOnboardingScreen(
                 .fillMaxWidth()
                 .widthIn(max = 600.dp)
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                LanguageSelectorPill(
+                    currentLanguage = currentLanguage,
+                    onClick = onOpenLanguagePicker
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = s.completeProfileTitle,
                 style = MaterialTheme.typography.headlineMedium,

@@ -114,7 +114,26 @@ data class AppStrings(
     val accountSettingsTitle: String,
     val saveProfileBtn: String,
     val signOutBtn: String,
-    val appLanguageSection: String
+    val appLanguageSection: String,
+
+    // Version 3 Features & Enhancements
+    val profitCalcTitle: String,
+    val profitCalcSub: String,
+    val cropCalendarTitle: String,
+    val cropCalendarSub: String,
+    val organicOnlyFilter: String,
+    val sortNewest: String,
+    val sortPriceLowHigh: String,
+    val sortPriceHighLow: String,
+    val editListingBtn: String,
+    val markSoldOutBtn: String,
+    val retryBtn: String,
+    val clearChatBtn: String,
+    val activeEscrowLabel: String,
+    val releasedEscrowLabel: String,
+    val stepConfirmed: String,
+    val stepDispatched: String,
+    val stepDelivered: String
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {
@@ -236,5 +255,23 @@ fun englishStrings() = AppStrings(
     accountSettingsTitle = "Account Role & Regional Settings",
     saveProfileBtn = "Save Profile Changes",
     signOutBtn = "Sign Out",
-    appLanguageSection = "App Language"
+    appLanguageSection = "App Language",
+
+    profitCalcTitle = "Profit Calculator",
+    profitCalcSub = "Direct vs Mandi net",
+    cropCalendarTitle = "Crop Calendar",
+    cropCalendarSub = "Kharif, Rabi & Zaid",
+    organicOnlyFilter = "Organic Only",
+    sortNewest = "Newest",
+    sortPriceLowHigh = "Price: Low–High",
+    sortPriceHighLow = "Price: High–Low",
+    editListingBtn = "Edit Stock & Price",
+    markSoldOutBtn = "Mark Sold Out",
+    retryBtn = "Retry",
+    clearChatBtn = "Clear Chat",
+    activeEscrowLabel = "In Escrow",
+    releasedEscrowLabel = "Released",
+    stepConfirmed = "Confirmed",
+    stepDispatched = "Dispatched",
+    stepDelivered = "Delivered"
 )

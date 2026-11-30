@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -18,14 +19,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Agriculture
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +44,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.i18n.LocalStrings
 import com.example.model.UserRole
 import java.text.NumberFormat
 import java.util.Locale
@@ -73,7 +78,6 @@ fun BotanicalCanopyHeader(
         Canvas(modifier = Modifier.matchParentSize()) {
             val w = size.width
             val h = size.height
-            // Subtle sunlit canopy circles and leaf veins
             drawCircle(
                 color = Color.White.copy(alpha = 0.06f),
                 radius = h * 0.7f,
@@ -100,7 +104,7 @@ fun BotanicalCanopyHeader(
 
 @Composable
 fun RoleBadge(role: UserRole, modifier: Modifier = Modifier) {
-    val s = com.example.i18n.LocalStrings.current
+    val s = LocalStrings.current
     val isFarmer = role == UserRole.FARMER
     val label = if (isFarmer) s.farmerLabel else s.buyerLabel
     val bg = if (isFarmer) {
@@ -116,7 +120,8 @@ fun RoleBadge(role: UserRole, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
         color = bg,
-        shape = RoundedCornerShape(50)
+        shape = RoundedCornerShape(50),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f))
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -168,9 +173,9 @@ fun OrganicTag(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun EscrowTrustPill(text: String = com.example.i18n.LocalStrings.current.escrowProtectedPill) {
+fun EscrowTrustPill(text: String = LocalStrings.current.escrowProtectedPill) {
     Surface(
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f),
         shape = RoundedCornerShape(10.dp)
     ) {
         Row(
@@ -190,6 +195,107 @@ fun EscrowTrustPill(text: String = com.example.i18n.LocalStrings.current.escrowP
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 fontWeight = FontWeight.SemiBold
             )
+        }
+    }
+}
+
+@Composable
+fun EscrowStepTimeline(orderStatus: String, modifier: Modifier = Modifier) {
+    if (orderStatus == "cancelled") return
+    val s = LocalStrings.current
+    val activeStep = when (orderStatus) {
+        "confirmed" -> 1
+        "dispatched" -> 2
+        "delivered" -> 3
+        else -> 1
+    }
+    val steps = listOf(s.stepConfirmed, s.stepDispatched, s.stepDelivered)
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        steps.forEachIndexed { idx, label ->
+            val stepNum = idx + 1
+            val reached = stepNum <= activeStep
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (reached) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surfaceVariant
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (reached) {
+                        Icon(
+                            imageVector = Icons.Filled.Check,
+                            contentDescription = label,
+                            tint = Color.White,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    } else {
+                        Text(
+                            text = stepNum.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (reached) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = if (reached) FontWeight.Bold else FontWeight.Normal
+                )
+            }
+            if (idx < steps.lastIndex) {
+                HorizontalDivider(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 6.dp),
+                    thickness = 2.dp,
+                    color = if (stepNum < activeStep) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun KisanCard(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
+    val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
+    if (onClick != null) {
+        OutlinedCard(
+            onClick = onClick,
+            modifier = modifier,
+            shape = MaterialTheme.shapes.large,
+            border = border,
+            colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            content()
+        }
+    } else {
+        OutlinedCard(
+            modifier = modifier,
+            shape = MaterialTheme.shapes.large,
+            border = border,
+            colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            content()
         }
     }
 }

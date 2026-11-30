@@ -68,6 +68,7 @@ import com.example.model.GovernmentScheme
 import com.example.model.SavedScheme
 import com.example.model.UserProfile
 import com.example.ui.components.BotanicalEmptyState
+import com.example.ui.components.KisanCard
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -342,13 +343,11 @@ private fun SchemeCard(
     onViewDetails: () -> Unit,
     onAskAi: () -> Unit
 ) {
-    ElevatedCard(
+    KisanCard(
         onClick = onViewDetails,
         modifier = Modifier
             .fillMaxWidth()
-            .widthIn(max = 720.dp),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
+            .widthIn(max = 720.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(

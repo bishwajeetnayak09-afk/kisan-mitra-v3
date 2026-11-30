@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
+import java.net.UnknownHostException
 
 private const val TAG = "KisanAiRepository"
 
@@ -94,7 +95,7 @@ class KisanAiRepository {
             systemInstruction = content {
                 text(
                     "You are Kisan Mitra AI, a warm, practical agricultural advisor for Indian farmers and wholesale buyers. " +
-                        "Give clear, accurate, step-by-step advice in simple English (with familiar Indian farming terms like Kharif, Rabi, APMC Mandi, FPO, DBT where helpful). " +
+                        "Give clear, accurate, step-by-step advice in the user's requested language (with familiar Indian farming terms like Kharif, Rabi, APMC Mandi, FPO, DBT where helpful). " +
                         "Cover regional government schemes, crop disease prevention, optimal harvest timing, and fair direct-to-buyer wholesale pricing. " +
                         "Keep responses concise, structured with bullet points, and actionable."
                 )
@@ -124,7 +125,7 @@ class KisanAiRepository {
 
             val response = withTimeout(60_000L) {
                 if (leafBitmap != null) {
-                    val scaled = scaleBitmapForAi(leafBitmap)
+                    val scaled = prepareBitmapForAi(leafBitmap)
                     diseaseModel.generateContent(
                         content {
                             image(scaled)
@@ -152,12 +153,12 @@ class KisanAiRepository {
             )
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "Crop diagnosis timed out", e)
-            Result.failure(Exception("Diagnosis timed out after 60 seconds. Please try again."))
+            Result.failure(Exception("Diagnosis timed out after 60 seconds. Please check your internet connection and tap Retry."))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Crop diagnosis failed", e)
-            Result.failure(e)
+            Result.failure(Exception(friendlyAiError(e), e))
         }
     }
 
@@ -201,12 +202,12 @@ class KisanAiRepository {
             )
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "Harvest advice timed out", e)
-            Result.failure(Exception("Harvest analysis timed out after 60 seconds. Please try again."))
+            Result.failure(Exception("Harvest analysis timed out after 60 seconds. Please check your connection and retry."))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Harvest advice failed", e)
-            Result.failure(e)
+            Result.failure(Exception(friendlyAiError(e), e))
         }
     }
 
@@ -217,41 +218,77 @@ class KisanAiRepository {
         historyPairs: List<Pair<String, String>>,
         languageLabel: String = "English"
     ): Flow<String> = flow {
-        val contextPrompt = buildString {
-            append("[User Role: $userRoleLabel | Region: $userRegion | Preferred Language: $languageLabel]\n")
-            append("Always respond naturally and clearly in $languageLabel.\n")
-            if (historyPairs.isNotEmpty()) {
-                append("Recent conversation context:\n")
-                historyPairs.takeLast(4).forEach { (q, a) ->
-                    append("User: $q\nAdvisor: $a\n")
-                }
+        try {
+            val chatHistory = historyPairs.takeLast(6).flatMap { (q, a) ->
+                listOf(
+                    content("user") { text(q) },
+                    content("model") { text(a) }
+                )
             }
-            append("Current question: $userMessage")
-        }
+            val chat = chatModel.startChat(history = chatHistory)
+            val prompt = buildString {
+                append("[User Role: $userRoleLabel | Region: $userRegion | Preferred Language: $languageLabel]\n")
+                append("Always respond naturally and clearly in $languageLabel.\n")
+                append(userMessage)
+            }
 
-        val accumulated = StringBuilder()
-        withTimeout(60_000L) {
-            chatModel.generateContentStream(contextPrompt).collect { chunk ->
-                val text = chunk.text.orEmpty()
-                if (text.isNotEmpty()) {
-                    accumulated.append(text)
-                    emit(accumulated.toString())
+            val accumulated = StringBuilder()
+            withTimeout(60_000L) {
+                chat.sendMessageStream(prompt).collect { chunk ->
+                    val text = chunk.text.orEmpty()
+                    if (text.isNotEmpty()) {
+                        accumulated.append(text)
+                        emit(accumulated.toString())
+                    }
                 }
             }
-        }
-        if (accumulated.isBlank()) {
-            throw IllegalStateException("Kisan AI returned an empty response.")
+            if (accumulated.isBlank()) {
+                throw IllegalStateException("Kisan AI returned an empty response.")
+            }
+        } catch (e: TimeoutCancellationException) {
+            Log.e(TAG, "Chat streaming timed out", e)
+            throw Exception("Kisan AI timed out after 60 seconds. Please tap Retry.", e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Chat streaming failed", e)
+            throw Exception(friendlyAiError(e), e)
         }
     }
 
-    private fun scaleBitmapForAi(bitmap: Bitmap): Bitmap {
+    private fun friendlyAiError(error: Throwable): String {
+        val chain = generateSequence(error) { it.cause }.toList()
+        val combinedMessage = chain.mapNotNull { it.message }.joinToString(" | ")
+        return when {
+            chain.any { it is UnknownHostException } ->
+                "No internet connection detected. Please connect to mobile data or Wi-Fi and try again."
+            combinedMessage.contains("403", ignoreCase = true) ||
+                combinedMessage.contains("AppCheck", ignoreCase = true) ||
+                combinedMessage.contains("App Check", ignoreCase = true) ->
+                "Device verification failed ($combinedMessage). Ensure Google Play Services and internet access are active, then try again."
+            combinedMessage.contains("quota", ignoreCase = true) ||
+                combinedMessage.contains("429", ignoreCase = true) ->
+                "AI service is busy right now. Please wait a moment and tap Retry."
+            else -> error.localizedMessage ?: "Kisan AI could not complete the request. Please try again."
+        }
+    }
+
+    private fun prepareBitmapForAi(bitmap: Bitmap): Bitmap {
+        val softwareBitmap = if (
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+            bitmap.config == Bitmap.Config.HARDWARE
+        ) {
+            bitmap.copy(Bitmap.Config.ARGB_8888, false)
+        } else {
+            bitmap
+        }
         val maxDim = 1024
-        val width = bitmap.width
-        val height = bitmap.height
-        if (width <= maxDim && height <= maxDim) return bitmap
+        val width = softwareBitmap.width
+        val height = softwareBitmap.height
+        if (width <= maxDim && height <= maxDim) return softwareBitmap
         val ratio = minOf(maxDim.toFloat() / width, maxDim.toFloat() / height)
         return Bitmap.createScaledBitmap(
-            bitmap,
+            softwareBitmap,
             (width * ratio).toInt().coerceAtLeast(1),
             (height * ratio).toInt().coerceAtLeast(1),
             true

@@ -81,6 +81,7 @@ fun ProfileScreen(
     var district by remember(profile.district) { mutableStateOf(profile.district) }
     var farmOrBusinessName by remember(profile.farmOrBusinessName) { mutableStateOf(profile.farmOrBusinessName) }
     var primaryCrops by remember(profile.primaryCrops) { mutableStateOf(profile.primaryCrops) }
+    var validationError by remember { mutableStateOf<String?>(null) }
 
     val selectableStates = remember {
         SchemesAndMandiCatalog.indianStates.filter { it != "All India" }
@@ -264,9 +265,22 @@ fun ProfileScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
+                    if (validationError != null) {
+                        Text(
+                            text = validationError!!,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+
                     Button(
                         onClick = {
-                            onSaveProfile(displayName, role, stateRegion, district, farmOrBusinessName, primaryCrops)
+                            if (displayName.isBlank() || district.isBlank() || farmOrBusinessName.isBlank()) {
+                                validationError = "Name, district/Mandi, and farm or business name cannot be blank."
+                            } else {
+                                validationError = null
+                                onSaveProfile(displayName, role, stateRegion, district, farmOrBusinessName, primaryCrops)
+                            }
                         },
                         enabled = !isSaving,
                         modifier = Modifier

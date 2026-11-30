@@ -25,13 +25,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Agriculture
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Eco
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.PauseCircleOutline
 import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCartCheckout
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Warehouse
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -78,8 +82,16 @@ import com.example.model.UserProfile
 import com.example.model.UserRole
 import com.example.ui.components.BotanicalEmptyState
 import com.example.ui.components.EscrowTrustPill
+import com.example.ui.components.KisanCard
 import com.example.ui.components.OrganicTag
+import com.example.ui.components.ProfitCalculatorDialog
 import com.example.ui.components.formatInr
+
+private enum class MarketSortMode {
+    NEWEST,
+    PRICE_LOW_HIGH,
+    PRICE_HIGH_LOW
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -92,6 +104,7 @@ fun MarketplaceScreen(
     isSaving: Boolean,
     onCreateListing: (CropListing, () -> Unit) -> Unit,
     onUpdateListingStatus: (String, String) -> Unit,
+    onUpdateListingDetails: (listingId: String, pricePerKg: Double, availableKg: Long, status: String, () -> Unit) -> Unit,
     onDeleteListing: (String) -> Unit,
     onCreateDemand: (BuyerDemand, () -> Unit) -> Unit,
     onCloseDemand: (String) -> Unit,
@@ -103,8 +116,12 @@ fun MarketplaceScreen(
     var selectedTab by remember { mutableIntStateOf(0) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("All") }
+    var organicOnly by remember { mutableStateOf(false) }
+    var sortMode by remember { mutableStateOf(MarketSortMode.NEWEST) }
     var showCreateListingDialog by remember { mutableStateOf(false) }
+    var editingListing by remember { mutableStateOf<CropListing?>(null) }
     var showCreateDemandDialog by remember { mutableStateOf(false) }
+    var showProfitCalc by remember { mutableStateOf(false) }
 
     val tabs = listOf(s.tabDirectCrops, s.tabBuyerDemands, s.tabMandiHubs)
 
@@ -153,17 +170,35 @@ fun MarketplaceScreen(
                     .widthIn(max = 720.dp)
             ) {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    Text(
-                        text = s.marketHeaderTitle,
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = if (isFarmer) s.marketFarmerSub else s.marketBuyerSub,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = s.marketHeaderTitle,
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = if (isFarmer) s.marketFarmerSub else s.marketBuyerSub,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(
+                            onClick = { showProfitCalc = true },
+                            modifier = Modifier.testTag("market_profit_calc_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Calculate,
+                                contentDescription = s.profitCalcTitle,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
                     Spacer(modifier = Modifier.height(10.dp))
                     OutlinedTextField(
                         value = searchQuery,
@@ -196,6 +231,48 @@ fun MarketplaceScreen(
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        if (selectedTab == 0) {
+                            FilterChip(
+                                selected = organicOnly,
+                                onClick = { organicOnly = !organicOnly },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.Eco,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text(s.organicOnlyFilter) },
+                                modifier = Modifier.testTag("filter_organic_chip")
+                            )
+                            FilterChip(
+                                selected = sortMode != MarketSortMode.NEWEST,
+                                onClick = {
+                                    sortMode = when (sortMode) {
+                                        MarketSortMode.NEWEST -> MarketSortMode.PRICE_LOW_HIGH
+                                        MarketSortMode.PRICE_LOW_HIGH -> MarketSortMode.PRICE_HIGH_LOW
+                                        MarketSortMode.PRICE_HIGH_LOW -> MarketSortMode.NEWEST
+                                    }
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.SwapVert,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        when (sortMode) {
+                                            MarketSortMode.NEWEST -> s.sortNewest
+                                            MarketSortMode.PRICE_LOW_HIGH -> s.sortPriceLowHigh
+                                            MarketSortMode.PRICE_HIGH_LOW -> s.sortPriceHighLow
+                                        }
+                                    )
+                                },
+                                modifier = Modifier.testTag("sort_market_chip")
+                            )
+                        }
                         SchemesAndMandiCatalog.cropCategories.forEach { cat ->
                             FilterChip(
                                 selected = selectedCategory == cat,
@@ -214,7 +291,10 @@ fun MarketplaceScreen(
                     myListings = myListings,
                     searchQuery = searchQuery,
                     selectedCategory = selectedCategory,
+                    organicOnly = organicOnly,
+                    sortMode = sortMode,
                     onUpdateStatus = onUpdateListingStatus,
+                    onEditListing = { editingListing = it },
                     onDeleteListing = onDeleteListing,
                     onStartCheckout = onStartCheckout,
                     onOpenCreate = { showCreateListingDialog = true }
@@ -251,6 +331,20 @@ fun MarketplaceScreen(
         )
     }
 
+    if (editingListing != null) {
+        EditListingDialog(
+            listing = editingListing!!,
+            isSaving = isSaving,
+            onDismiss = { editingListing = null },
+            onSave = { price, qty, status ->
+                val targetId = editingListing!!.id
+                onUpdateListingDetails(targetId, price, qty, status) {
+                    editingListing = null
+                }
+            }
+        )
+    }
+
     if (showCreateDemandDialog) {
         CreateDemandDialog(
             profile = profile,
@@ -261,6 +355,10 @@ fun MarketplaceScreen(
             }
         )
     }
+
+    if (showProfitCalc) {
+        ProfitCalculatorDialog(onDismiss = { showProfitCalc = false })
+    }
 }
 
 @Composable
@@ -270,22 +368,31 @@ private fun DirectCropsTab(
     myListings: List<CropListing>,
     searchQuery: String,
     selectedCategory: String,
+    organicOnly: Boolean,
+    sortMode: MarketSortMode,
     onUpdateStatus: (String, String) -> Unit,
+    onEditListing: (CropListing) -> Unit,
     onDeleteListing: (String) -> Unit,
     onStartCheckout: (CropListing) -> Unit,
     onOpenCreate: () -> Unit
 ) {
-    val combined = remember(activeListings, myListings, searchQuery, selectedCategory) {
+    val combined = remember(activeListings, myListings, searchQuery, selectedCategory, organicOnly, sortMode) {
         val merged = (myListings + activeListings).distinctBy { it.id }
-        merged.filter { item ->
+        val filtered = merged.filter { item ->
             val matchesCategory = selectedCategory == "All" || item.category.equals(selectedCategory, ignoreCase = true)
+            val matchesOrganic = !organicOnly || item.organic
             val q = searchQuery.trim()
             val matchesSearch = q.isEmpty() ||
                 item.cropName.contains(q, ignoreCase = true) ||
                 item.stateRegion.contains(q, ignoreCase = true) ||
                 item.mandiHub.contains(q, ignoreCase = true) ||
                 item.farmerName.contains(q, ignoreCase = true)
-            matchesCategory && matchesSearch
+            matchesCategory && matchesOrganic && matchesSearch
+        }
+        when (sortMode) {
+            MarketSortMode.NEWEST -> filtered.sortedByDescending { it.createdAt?.seconds ?: 0L }
+            MarketSortMode.PRICE_LOW_HIGH -> filtered.sortedBy { it.pricePerKg }
+            MarketSortMode.PRICE_HIGH_LOW -> filtered.sortedByDescending { it.pricePerKg }
         }
     }
 
@@ -315,6 +422,7 @@ private fun DirectCropsTab(
                 CropListingCard(
                     listing = listing,
                     isMine = isMine,
+                    onEdit = { onEditListing(listing) },
                     onPauseResume = {
                         val next = if (listing.status == "active") "paused" else "active"
                         onUpdateStatus(listing.id, next)
@@ -331,16 +439,15 @@ private fun DirectCropsTab(
 private fun CropListingCard(
     listing: CropListing,
     isMine: Boolean,
+    onEdit: () -> Unit,
     onPauseResume: () -> Unit,
     onDelete: () -> Unit,
     onBuyClick: () -> Unit
 ) {
-    ElevatedCard(
+    KisanCard(
         modifier = Modifier
             .fillMaxWidth()
-            .widthIn(max = 720.dp),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
+            .widthIn(max = 720.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -443,6 +550,13 @@ private fun CropListingCard(
                         )
                     }
                     Row {
+                        IconButton(onClick = onEdit) {
+                            Icon(
+                                imageVector = Icons.Filled.Edit,
+                                contentDescription = LocalStrings.current.editListingBtn,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
                         IconButton(onClick = onPauseResume) {
                             Icon(
                                 imageVector = if (listing.status == "active") {
@@ -981,6 +1095,80 @@ private fun CreateDemandDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text(LocalStrings.current.cancel) }
+        }
+    )
+}
+
+@Composable
+private fun EditListingDialog(
+    listing: CropListing,
+    isSaving: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (pricePerKg: Double, availableKg: Long, status: String) -> Unit
+) {
+    val s = LocalStrings.current
+    var priceText by remember(listing.id) { mutableStateOf(listing.pricePerKg.toString()) }
+    var availableText by remember(listing.id) { mutableStateOf(listing.availableKg.toString()) }
+    var status by remember(listing.id) { mutableStateOf(listing.status) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("${s.editListingBtn} • ${listing.cropName}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = priceText,
+                    onValueChange = { priceText = it },
+                    label = { Text("Price (₹ / kg) *") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = availableText,
+                    onValueChange = { availableText = it },
+                    label = { Text("Available Stock (kg) *") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf("active" to "Active", "paused" to "Paused", "sold_out" to s.markSoldOutBtn).forEach { (key, label) ->
+                        FilterChip(
+                            selected = status == key,
+                            onClick = { status = key },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+                if (errorMsg != null) {
+                    Text(errorMsg!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !isSaving,
+                onClick = {
+                    val price = priceText.toDoubleOrNull()
+                    val qty = availableText.toLongOrNull()
+                    if (price == null || price <= 0.0 || qty == null || qty < 0L) {
+                        errorMsg = "Enter a valid price (> 0) and stock quantity (>= 0)."
+                    } else {
+                        errorMsg = null
+                        onSave(price, qty, status)
+                    }
+                }
+            ) {
+                Text(if (isSaving) "Saving..." else s.saveProfileBtn)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(s.cancel) }
         }
     )
 }

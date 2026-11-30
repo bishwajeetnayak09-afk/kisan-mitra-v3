@@ -106,7 +106,25 @@ fun odiaStrings() = AppStrings(
     accountSettingsTitle = "ଖାତା ଭୂମିକା ଓ ଆଞ୍ଚଳିକ ସେଟିଂସ୍",
     saveProfileBtn = "ପ୍ରୋଫାଇଲ୍ ସେଭ୍ କରନ୍ତୁ",
     signOutBtn = "ସାଇନ୍ ଆଉଟ୍",
-    appLanguageSection = "ଆପ୍ ଭାଷା"
+    appLanguageSection = "ଆପ୍ ଭାଷା",
+
+    profitCalcTitle = "ଲାଭ କ୍ୟାଲକୁଲେଟର",
+    profitCalcSub = "ସିଧାସଳଖ ବନାମ ମଣ୍ଡି ଆୟ",
+    cropCalendarTitle = "ଫସଲ କ୍ୟାଲେଣ୍ଡର",
+    cropCalendarSub = "ଖରିଫ, ରବି ଓ ଜାଇଦ",
+    organicOnlyFilter = "କେବଳ ଜୈବିକ",
+    sortNewest = "ନୂତନ",
+    sortPriceLowHigh = "ଦର: କମ୍ ରୁ ଅଧିକ",
+    sortPriceHighLow = "ଦର: ଅଧିକ ରୁ କମ୍",
+    editListingBtn = "ଷ୍ଟକ୍ ଓ ଦର ବଦଳାନ୍ତୁ",
+    markSoldOutBtn = "ସରିଯାଇଛି",
+    retryBtn = "ପୁଣି ଚେଷ୍ଟା",
+    clearChatBtn = "ଚାଟ୍ ସଫା କରନ୍ତୁ",
+    activeEscrowLabel = "ଏସ୍କ୍ରୋରେ ସୁରକ୍ଷିତ",
+    releasedEscrowLabel = "ପ୍ରଦାନ ହୋଇଛି",
+    stepConfirmed = "ନିଶ୍ଚିତ",
+    stepDispatched = "ପଠାଯାଇଛି",
+    stepDelivered = "ପହଞ୍ଚିଛି"
 )
 
 fun bengaliStrings() = AppStrings(
@@ -215,7 +233,25 @@ fun bengaliStrings() = AppStrings(
     accountSettingsTitle = "অ্যাকাউন্ট ভূমিকা ও আঞ্চলিক সেটিংস",
     saveProfileBtn = "প্রোফাইল সংরক্ষণ করুন",
     signOutBtn = "সাইন আউট",
-    appLanguageSection = "অ্যাপের ভাষা"
+    appLanguageSection = "অ্যাপের ভাষা",
+
+    profitCalcTitle = "লাভের হিসাব",
+    profitCalcSub = "সরাসরি বনাম মান্ডি আয়",
+    cropCalendarTitle = "ফসল ক্যালেন্ডার",
+    cropCalendarSub = "খরিফ, রবি ও জায়েদ",
+    organicOnlyFilter = "শুধু জৈব",
+    sortNewest = "নতুন",
+    sortPriceLowHigh = "দাম: কম থেকে বেশি",
+    sortPriceHighLow = "দাম: বেশি থেকে কম",
+    editListingBtn = "স্টক ও দাম বদলান",
+    markSoldOutBtn = "বিক্রি শেষ",
+    retryBtn = "আবার চেষ্টা করুন",
+    clearChatBtn = "চ্যাট মুছুন",
+    activeEscrowLabel = "এসক্রোতে সুরক্ষিত",
+    releasedEscrowLabel = "পরিশোধিত",
+    stepConfirmed = "নিশ্চিত",
+    stepDispatched = "পাঠানো হয়েছে",
+    stepDelivered = "পৌঁছেছে"
 )
 
 fun tamilStrings() = AppStrings(
@@ -324,7 +360,25 @@ fun tamilStrings() = AppStrings(
     accountSettingsTitle = "கணக்கு பங்கு & பகுதி அமைப்புகள்",
     saveProfileBtn = "சுயவிவரத்தைச் சேமி",
     signOutBtn = "வெளியேறு",
-    appLanguageSection = "செயலி மொழி"
+    appLanguageSection = "செயலி மொழி",
+
+    profitCalcTitle = "லாபக் கணிப்பான்",
+    profitCalcSub = "நேரடி vs மண்டி வருமானம்",
+    cropCalendarTitle = "பயிர் நாட்காட்டி",
+    cropCalendarSub = "காரிஃப், ரபி & கோடை",
+    organicOnlyFilter = "இயற்கை மட்டும்",
+    sortNewest = "புதியவை",
+    sortPriceLowHigh = "விலை: குறைவு–அதிகம்",
+    sortPriceHighLow = "விலை: அதிகம்–குறைவு",
+    editListingBtn = "இருப்பு & விலை மாற்று",
+    markSoldOutBtn = "விற்றுத் தீர்ந்தது",
+    retryBtn = "மீண்டும் முயற்சி",
+    clearChatBtn = "அரட்டை அழி",
+    activeEscrowLabel = "எஸ்க்ரோவில்",
+    releasedEscrowLabel = "விடுவிக்கப்பட்டது",
+    stepConfirmed = "உறுதி",
+    stepDispatched = "அனுப்பப்பட்டது",
+    stepDelivered = "சேர்ந்தது"
 )
 
 fun teluguStrings() = AppStrings(
@@ -433,7 +487,25 @@ fun teluguStrings() = AppStrings(
     accountSettingsTitle = "ఖాతా పాత్ర & ప్రాంతీయ సెట్టింగ్‌లు",
     saveProfileBtn = "ప్రొఫైల్ సేవ్ చేయండి",
     signOutBtn = "సైన్ అవుట్",
-    appLanguageSection = "యాప్ భాష"
+    appLanguageSection = "యాప్ భాష",
+
+    profitCalcTitle = "లాభం కాలిక్యులేటర్",
+    profitCalcSub = "నేరుగా vs మండి నికర ఆదాయం",
+    cropCalendarTitle = "పంట క్యాలెండర్",
+    cropCalendarSub = "ఖరీఫ్, రబీ & జైద్",
+    organicOnlyFilter = "సేంద్రీయం మాత్రమే",
+    sortNewest = "కొత్తవి",
+    sortPriceLowHigh = "ధర: తక్కువ–ఎక్కువ",
+    sortPriceHighLow = "ధర: ఎక్కువ–తక్కువ",
+    editListingBtn = "స్టాక్ & ధర మార్చు",
+    markSoldOutBtn = "అమ్ముడైంది",
+    retryBtn = "మళ్లీ ప్రయత్నించు",
+    clearChatBtn = "చాట్ క్లియర్",
+    activeEscrowLabel = "ఎస్క్రోలో ఉంది",
+    releasedEscrowLabel = "విడుదలైంది",
+    stepConfirmed = "నిర్ధారణ",
+    stepDispatched = "పంపబడింది",
+    stepDelivered = "అందింది"
 )
 
 fun kannadaStrings() = AppStrings(
@@ -542,5 +614,23 @@ fun kannadaStrings() = AppStrings(
     accountSettingsTitle = "ಖಾತೆ ಪಾತ್ರ ಮತ್ತು ಪ್ರಾದೇಶಿಕ ಸೆಟ್ಟಿಂಗ್‌ಗಳು",
     saveProfileBtn = "ಪ್ರೊಫೈಲ್ ಉಳಿಸಿ",
     signOutBtn = "ಸೈನ್ ಔಟ್",
-    appLanguageSection = "ಆ್ಯಪ್ ಭಾಷೆ"
+    appLanguageSection = "ಆ್ಯಪ್ ಭಾಷೆ",
+
+    profitCalcTitle = "ಲಾಭದ ಲೆಕ್ಕಾಚಾರ",
+    profitCalcSub = "ನೇರ vs ಮಂಡಿ ನಿವ್ವಳ ಆದಾಯ",
+    cropCalendarTitle = "ಬೆಳೆ ಕ್ಯಾಲೆಂಡರ್",
+    cropCalendarSub = "ಖರೀಫ್, ರಬಿ ಮತ್ತು ಜೈದ್",
+    organicOnlyFilter = "ಸಾವಯವ ಮಾತ್ರ",
+    sortNewest = "ಹೊಸದು",
+    sortPriceLowHigh = "ಬೆಲೆ: ಕಡಿಮೆ–ಹೆಚ್ಚು",
+    sortPriceHighLow = "ಬೆಲೆ: ಹೆಚ್ಚು–ಕಡಿಮೆ",
+    editListingBtn = "ದಾಸ್ತಾನು ಮತ್ತು ಬೆಲೆ ಬದಲಿಸಿ",
+    markSoldOutBtn = "ಮಾರಾಟವಾಗಿದೆ",
+    retryBtn = "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
+    clearChatBtn = "ಚಾಟ್ ತೆರವುಗೊಳಿಸಿ",
+    activeEscrowLabel = "ಎಸ್ಕ್ರೋದಲ್ಲಿದೆ",
+    releasedEscrowLabel = "ಬಿಡುಗಡೆಯಾಗಿದೆ",
+    stepConfirmed = "ದೃಢಪಟ್ಟಿದೆ",
+    stepDispatched = "ಕಳುಹಿಸಲಾಗಿದೆ",
+    stepDelivered = "ತಲುಪಿದೆ"
 )

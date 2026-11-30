@@ -17,14 +17,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Agriculture
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Storefront
@@ -33,11 +35,15 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,7 +67,10 @@ import com.example.model.UserProfile
 import com.example.model.UserRole
 import com.example.ui.components.BotanicalCanopyHeader
 import com.example.ui.components.EscrowTrustPill
+import com.example.ui.components.KisanCard
+import com.example.ui.components.ProfitCalculatorDialog
 import com.example.ui.components.RoleBadge
+import com.example.ui.components.SeasonalCropCalendarDialog
 
 @Composable
 fun HomeDashboardScreen(
@@ -76,12 +85,16 @@ fun HomeDashboardScreen(
     onOpenSchemes: () -> Unit,
     onOpenAiDisease: () -> Unit,
     onOpenAiHarvest: () -> Unit,
+    onOpenAiCropPlan: (cropName: String, season: String) -> Unit,
     onOpenOrders: () -> Unit,
     onOpenProfile: () -> Unit
 ) {
     val s = LocalStrings.current
     val role = profile.roleEnum()
     val isFarmer = role == UserRole.FARMER
+
+    var showProfitCalc by remember { mutableStateOf(false) }
+    var showCropCalendar by remember { mutableStateOf(false) }
 
     val regionalSchemes = remember(profile.stateRegion) {
         SchemesAndMandiCatalog.schemes.filter {
@@ -114,7 +127,7 @@ fun HomeDashboardScreen(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.Top
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -137,6 +150,14 @@ fun HomeDashboardScreen(
                                     color = Color.White.copy(alpha = 0.9f)
                                 )
                             }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Surface(
+                                onClick = onOpenProfile,
+                                color = Color.Transparent,
+                                modifier = Modifier.testTag("home_role_badge")
+                            ) {
+                                RoleBadge(role = role)
+                            }
                         }
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -148,12 +169,19 @@ fun HomeDashboardScreen(
                                 containerColor = Color.White.copy(alpha = 0.2f),
                                 contentColor = Color.White
                             )
-                            Surface(
+                            IconButton(
                                 onClick = onOpenProfile,
-                                color = Color.Transparent,
-                                modifier = Modifier.testTag("home_role_badge")
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.2f))
+                                    .testTag("home_profile_button")
                             ) {
-                                RoleBadge(role = role)
+                                Icon(
+                                    imageVector = Icons.Filled.Person,
+                                    contentDescription = s.navProfile,
+                                    tint = Color.White
+                                )
                             }
                         }
                     }
@@ -190,7 +218,7 @@ fun HomeDashboardScreen(
                     .fillMaxWidth()
                     .widthIn(max = 720.dp)
                     .padding(horizontal = 16.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // Hero Action Banner Card
                 ElevatedCard(
@@ -229,7 +257,7 @@ fun HomeDashboardScreen(
                             modifier = Modifier
                                 .align(Alignment.CenterStart)
                                 .padding(18.dp)
-                                .fillMaxWidth(0.78f)
+                                .fillMaxWidth(0.82f)
                         ) {
                             Text(
                                 text = if (isFarmer) s.sellHarvestHeroTitle else s.buyHarvestHeroTitle,
@@ -310,12 +338,37 @@ fun HomeDashboardScreen(
                     )
                 }
 
-                // Regional Schemes Spotlight
-                ElevatedCard(
+                // Version 3 Quick Tools: Profit Calculator & Seasonal Crop Calendar
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    QuickActionTile(
+                        title = s.profitCalcTitle,
+                        subtitle = s.profitCalcSub,
+                        icon = Icons.Filled.Calculate,
+                        containerColor = Color(0xFFF1F8E9),
+                        iconTint = Color(0xFF33691E),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("quick_profit_calc"),
+                        onClick = { showProfitCalc = true }
+                    )
+                    QuickActionTile(
+                        title = s.cropCalendarTitle,
+                        subtitle = s.cropCalendarSub,
+                        icon = Icons.Filled.CalendarMonth,
+                        containerColor = Color(0xFFFFF8E1),
+                        iconTint = Color(0xFFB26A00),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("quick_crop_calendar"),
+                        onClick = { showCropCalendar = true }
+                    )
+                }
+
+                // Regional Schemes Spotlight
+                KisanCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -369,11 +422,7 @@ fun HomeDashboardScreen(
                 }
 
                 // Regional Wholesale Mandi Hub Card
-                ElevatedCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
+                KisanCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -423,6 +472,20 @@ fun HomeDashboardScreen(
             }
         }
     }
+
+    if (showProfitCalc) {
+        ProfitCalculatorDialog(onDismiss = { showProfitCalc = false })
+    }
+
+    if (showCropCalendar) {
+        SeasonalCropCalendarDialog(
+            stateRegion = profile.stateRegion,
+            onDismiss = { showCropCalendar = false },
+            onAskAiCropPlan = { guide ->
+                onOpenAiCropPlan(guide.cropName, guide.season)
+            }
+        )
+    }
 }
 
 @Composable
@@ -465,11 +528,9 @@ private fun QuickActionTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    ElevatedCard(
+    KisanCard(
         onClick = onClick,
-        modifier = modifier,
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
+        modifier = modifier
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Box(

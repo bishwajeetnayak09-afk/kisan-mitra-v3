@@ -335,4 +335,98 @@ object SchemesAndMandiCatalog {
             benchmarkNote = "Key eastern agricultural trading corridor for grains and pulses."
         )
     )
+
+    data class SeasonalCropGuide(
+        val id: String,
+        val season: String,
+        val cropName: String,
+        val sowingMonths: String,
+        val harvestMonths: String,
+        val waterNeed: String,
+        val bestRegions: String,
+        val profitTip: String
+    )
+
+    val seasonalCrops: List<SeasonalCropGuide> = listOf(
+        SeasonalCropGuide(
+            id = "kharif_paddy_basmati",
+            season = "Kharif",
+            cropName = "Basmati & Non-Basmati Paddy",
+            sowingMonths = "Jun – Jul",
+            harvestMonths = "Oct – Nov",
+            waterNeed = "High (DSR saves 25% water)",
+            bestRegions = "Punjab, Uttar Pradesh, Odisha, West Bengal",
+            profitTip = "Use Direct Seeding (DSR) incentives where available and grade moisture under 14% before Mandi sale."
+        ),
+        SeasonalCropGuide(
+            id = "kharif_soybean",
+            season = "Kharif",
+            cropName = "Soybean & Tur Dal (Arhar)",
+            sowingMonths = "Jun – Jul",
+            harvestMonths = "Oct – Dec",
+            waterNeed = "Medium (Rain-fed friendly)",
+            bestRegions = "Madhya Pradesh, Maharashtra, Karnataka, Rajasthan",
+            profitTip = "Intercrop Soybean with Tur (4:2 ratio) to protect soil nitrogen and add pulse income."
+        ),
+        SeasonalCropGuide(
+            id = "kharif_cotton_chilli",
+            season = "Kharif",
+            cropName = "Cotton & Guntur Red Chilli",
+            sowingMonths = "Jun – Aug",
+            harvestMonths = "Nov – Feb",
+            waterNeed = "Medium (Drip fertigation ideal)",
+            bestRegions = "Gujarat, Maharashtra, Andhra Pradesh, Telangana",
+            profitTip = "Sun-dry chillies on clean tarpaulin (i-Khedut/PMKSY) to earn Grade-A export pricing."
+        ),
+        SeasonalCropGuide(
+            id = "rabi_wheat",
+            season = "Rabi",
+            cropName = "Sharbati & Lokwan Wheat",
+            sowingMonths = "Nov – Dec",
+            harvestMonths = "Mar – Apr",
+            waterNeed = "Medium (4–5 critical irrigations)",
+            bestRegions = "Madhya Pradesh, Punjab, Uttar Pradesh, Gujarat",
+            profitTip = "Direct buyers pay a premium for bold, golden Sharbati grain sorted clean of chaff."
+        ),
+        SeasonalCropGuide(
+            id = "rabi_onion_garlic",
+            season = "Rabi",
+            cropName = "Red Onion & Garlic",
+            sowingMonths = "Oct – Dec",
+            harvestMonths = "Feb – Apr",
+            waterNeed = "Medium (Drip reduces bulb rot)",
+            bestRegions = "Maharashtra, Madhya Pradesh, Gujarat, Karnataka",
+            profitTip = "Cure onions in shade for 10 days after harvest to double storage life and sell during higher Mandi rates."
+        ),
+        SeasonalCropGuide(
+            id = "rabi_mustard_chana",
+            season = "Rabi",
+            cropName = "Mustard & Chickpea (Chana)",
+            sowingMonths = "Oct – Nov",
+            harvestMonths = "Feb – Mar",
+            waterNeed = "Low–Medium (1–2 irrigations)",
+            bestRegions = "Rajasthan, Madhya Pradesh, Uttar Pradesh, Bihar",
+            profitTip = "High oil-content mustard lots fetch strong direct mill bids at Unjha and central Mandis."
+        ),
+        SeasonalCropGuide(
+            id = "zaid_moong_melon",
+            season = "Zaid",
+            cropName = "Summer Moong, Cucumber & Muskmelon",
+            sowingMonths = "Feb – Apr",
+            harvestMonths = "Apr – Jun",
+            waterNeed = "Low–Medium (Mulching + Drip)",
+            bestRegions = "All India, Uttar Pradesh, Odisha, Gujarat, Tamil Nadu",
+            profitTip = "60-day Zaid summer crops build cash flow before Kharif and enrich soil for the next paddy/wheat cycle."
+        ),
+        SeasonalCropGuide(
+            id = "zaid_tomato_okra",
+            season = "Zaid",
+            cropName = "Tomato, Okra (Bhindi) & Leafy Greens",
+            sowingMonths = "Jan – Mar",
+            harvestMonths = "Mar – Jun",
+            waterNeed = "Medium (Shade-net & drip recommended)",
+            bestRegions = "Karnataka, Maharashtra, Tamil Nadu, Telangana, Bihar",
+            profitTip = "Harvest early morning and pack in ventilated crates for direct retail & FPO buyers."
+        )
+    )
 }

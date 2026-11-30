@@ -62,7 +62,9 @@ import com.example.model.CropListing
 import com.example.model.OrderTransaction
 import com.example.model.UserProfile
 import com.example.ui.components.BotanicalEmptyState
+import com.example.ui.components.EscrowStepTimeline
 import com.example.ui.components.EscrowTrustPill
+import com.example.ui.components.KisanCard
 import com.example.ui.components.formatInr
 
 private data class GatewayMethodOption(
@@ -362,19 +364,47 @@ fun OrdersAndEscrowScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 720.dp)
+                    .widthIn(max = 720.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
                     text = s.ordersTitle,
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
-                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = s.ordersSubtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+
+                if (sorted.isNotEmpty()) {
+                    val heldAmount = sorted
+                        .filter { it.paymentStatus == "escrow_held" }
+                        .sumOf { it.totalAmount }
+                    val releasedAmount = sorted
+                        .filter { it.paymentStatus == "released" }
+                        .sumOf { it.totalAmount }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        EscrowSummaryPill(
+                            label = s.activeEscrowLabel,
+                            value = formatInr(heldAmount),
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            valueColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                        EscrowSummaryPill(
+                            label = s.releasedEscrowLabel,
+                            value = formatInr(releasedAmount),
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            valueColor = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
             }
         }
 
@@ -414,12 +444,10 @@ private fun OrderTransactionCard(
     onConfirmDelivery: () -> Unit,
     onCancelRefund: () -> Unit
 ) {
-    ElevatedCard(
+    KisanCard(
         modifier = Modifier
             .fillMaxWidth()
-            .widthIn(max = 720.dp),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
+            .widthIn(max = 720.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
@@ -458,6 +486,11 @@ private fun OrderTransactionCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            if (order.orderStatus != "cancelled") {
+                Spacer(modifier = Modifier.height(12.dp))
+                EscrowStepTimeline(orderStatus = order.orderStatus)
+            }
 
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -506,6 +539,36 @@ private fun OrderTransactionCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun EscrowSummaryPill(
+    label: String,
+    value: String,
+    containerColor: Color,
+    valueColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        color = containerColor,
+        shape = MaterialTheme.shapes.medium
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium,
+                color = valueColor,
+                fontWeight = FontWeight.Bold
+            )
         }
     }
 }

@@ -146,6 +146,11 @@ class KisanViewModel(
             "How can a farmer get the best wholesale price at $mandiName for $crops, and what grading/packing tips help attract direct buyers?"
     }
 
+    fun queueSeasonalCropPlanForAi(cropName: String, season: String, stateRegion: String) {
+        _prefilledAiQuestion.value =
+            "Give a step-by-step $season sowing, irrigation, fertilizer, and direct-buyer selling plan for $cropName in $stateRegion."
+    }
+
     // --- PROFILE ---
 
     fun saveProfile(
@@ -227,6 +232,26 @@ class KisanViewModel(
             val result = repository.updateListingStatus(listingId, status)
             result.onSuccess {
                 _actionMessage.value = "Listing status updated to $status"
+            }.onFailure {
+                _actionMessage.value = it.localizedMessage ?: "Failed to update listing"
+            }
+        }
+    }
+
+    fun updateListingDetails(
+        listingId: String,
+        pricePerKg: Double,
+        availableKg: Long,
+        status: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _isSaving.value = true
+            val result = repository.updateListingDetails(listingId, pricePerKg, availableKg, status)
+            _isSaving.value = false
+            result.onSuccess {
+                _actionMessage.value = "Listing updated successfully"
+                onSuccess()
             }.onFailure {
                 _actionMessage.value = it.localizedMessage ?: "Failed to update listing"
             }
@@ -390,6 +415,36 @@ class KisanViewModel(
         }
     }
 
+    private var lastChatRequest: Triple<String, String, String>? = null
+    private var lastChatLanguage: String = "English"
+
+    fun clearChat() {
+        if (_chatStreamingText.value != null) return
+        _chatMessages.value = emptyList()
+        _chatError.value = null
+        lastChatRequest = null
+    }
+
+    fun retryLastChat() {
+        val req = lastChatRequest ?: return
+        if (_chatStreamingText.value != null) return
+        val current = _chatMessages.value
+        val trimmedLastUser = req.first
+        // Remove the trailing failed user bubble if no model answer followed it, then re-send cleanly
+        val cleaned = if (current.lastOrNull()?.let { it.isUser && it.text == trimmedLastUser } == true) {
+            current.dropLast(1)
+        } else {
+            current
+        }
+        _chatMessages.value = cleaned
+        sendChatMessage(
+            question = trimmedLastUser,
+            region = req.second,
+            roleLabel = req.third,
+            languageLabel = lastChatLanguage
+        )
+    }
+
     fun sendChatMessage(
         question: String,
         region: String,
@@ -398,6 +453,9 @@ class KisanViewModel(
     ) {
         val trimmed = question.trim()
         if (trimmed.isEmpty() || _chatStreamingText.value != null) return
+
+        lastChatRequest = Triple(trimmed, region, roleLabel)
+        lastChatLanguage = languageLabel
 
         val historyPairs = mutableListOf<Pair<String, String>>()
         val current = _chatMessages.value

@@ -301,6 +301,38 @@ class KisanRepository(
         }
     }
 
+    suspend fun updateListingDetails(
+        listingId: String,
+        pricePerKg: Double,
+        availableKg: Long,
+        status: String
+    ): Result<Unit> {
+        val docPath = "listings/$listingId"
+        return try {
+            requireUserId()
+            require(listingId.isNotBlank()) { "Listing ID is required." }
+            require(pricePerKg > 0.0 && pricePerKg <= 100000.0) { "Enter a valid price per kg." }
+            require(availableKg in 0L..10_000_000L) { "Enter a valid available quantity." }
+            require(status in listOf("active", "paused", "sold_out")) { "Invalid status." }
+            db.collection("listings").document(listingId)
+                .update(
+                    mapOf(
+                        "pricePerKg" to pricePerKg,
+                        "availableKg" to availableKg,
+                        "status" to status,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
     suspend fun deleteListing(listingId: String): Result<Unit> {
         val docPath = "listings/$listingId"
         return try {
