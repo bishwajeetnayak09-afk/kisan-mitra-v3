@@ -60,6 +60,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,11 +69,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.example.R
 import com.example.i18n.LocalStrings
 import com.example.model.CropDiseaseReport
@@ -219,25 +224,41 @@ private fun CropDoctorPane(
 ) {
     val s = LocalStrings.current
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val scrollState = rememberScrollState()
     var cropName by remember { mutableStateOf("") }
     var symptoms by remember { mutableStateOf("") }
     var selectedBitmap by remember { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(diseaseState) {
+        if (diseaseState is AiTaskState.Success || diseaseState is AiTaskState.Error) {
+            scrollState.animateScrollTo(scrollState.maxValue)
+        }
+    }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
         onResult = { uri: Uri? ->
             if (uri != null) {
-                selectedBitmap = runCatching {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                        val source = ImageDecoder.createSource(context.contentResolver, uri)
-                        ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
-                            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                        }
-                    } else {
-                        @Suppress("DEPRECATION")
-                        MediaStore.Images.Media.getBitmap(context.contentResolver, uri)
+                scope.launch {
+                    val decoded = withContext(Dispatchers.IO) {
+                        runCatching {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                                val source = ImageDecoder.createSource(context.contentResolver, uri)
+                                ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
+                                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                                }
+                            } else {
+                                @Suppress("DEPRECATION")
+                                MediaStore.Images.Media.getBitmap(context.contentResolver, uri)
+                            }
+                        }.getOrNull()
                     }
-                }.getOrNull()
+                    if (decoded != null) {
+                        selectedBitmap = decoded
+                    }
+                }
             }
         }
     )
@@ -245,7 +266,7 @@ private fun CropDoctorPane(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -321,7 +342,10 @@ private fun CropDoctorPane(
                     )
 
                     Button(
-                        onClick = { onAnalyze(cropName, region, symptoms, selectedBitmap) },
+                        onClick = {
+                            keyboardController?.hide()
+                            onAnalyze(cropName, region, symptoms, selectedBitmap)
+                        },
                         enabled = diseaseState !is AiTaskState.Loading,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -411,14 +435,22 @@ private fun HarvestAdvisorPane(
     onAnalyze: (cropName: String, growthStage: String, region: String, weather: String) -> Unit
 ) {
     val s = LocalStrings.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val scrollState = rememberScrollState()
     var cropName by remember { mutableStateOf("") }
     var growthStage by remember { mutableStateOf("") }
     var soilAndWeather by remember { mutableStateOf("") }
 
+    LaunchedEffect(harvestState) {
+        if (harvestState is AiTaskState.Success || harvestState is AiTaskState.Error) {
+            scrollState.animateScrollTo(scrollState.maxValue)
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -466,7 +498,10 @@ private fun HarvestAdvisorPane(
                     )
 
                     Button(
-                        onClick = { onAnalyze(cropName, growthStage, region, soilAndWeather) },
+                        onClick = {
+                            keyboardController?.hide()
+                            onAnalyze(cropName, growthStage, region, soilAndWeather)
+                        },
                         enabled = harvestState !is AiTaskState.Loading,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -554,6 +589,7 @@ private fun KisanChatPane(
     onRetry: () -> Unit
 ) {
     val s = LocalStrings.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     var inputText by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
 
@@ -565,16 +601,26 @@ private fun KisanChatPane(
         )
     }
 
-    LaunchedEffect(messages.size, streamingText, error) {
+    LaunchedEffect(messages.size, streamingText != null, error != null) {
         val total = messages.size + (if (streamingText != null) 1 else 0) + (if (error != null) 1 else 0)
         if (total > 0) {
             listState.animateScrollToItem((total - 1).coerceAtLeast(0))
         }
     }
 
+    LaunchedEffect(streamingText?.length) {
+        if (!streamingText.isNullOrEmpty()) {
+            val total = messages.size + 1 + (if (error != null) 1 else 0)
+            if (total > 0) {
+                listState.scrollToItem((total - 1).coerceAtLeast(0))
+            }
+        }
+    }
+
     fun submitInput() {
         val q = inputText.trim()
         if (q.isNotEmpty() && streamingText == null) {
+            keyboardController?.hide()
             inputText = ""
             onSend(q)
         }

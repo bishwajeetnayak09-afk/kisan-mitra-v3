@@ -9,10 +9,14 @@ import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
+import com.google.firebase.appcheck.FirebaseAppCheck
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
@@ -110,6 +114,7 @@ class KisanAiRepository {
         leafBitmap: Bitmap?,
         languageLabel: String = "English"
     ): Result<CropDiseaseReport> {
+        var appCheckError: Throwable? = null
         return try {
             val prompt = buildString {
                 append("Analyze this crop health issue for an Indian farmer.\n")
@@ -123,12 +128,19 @@ class KisanAiRepository {
                 )
             }
 
+            appCheckError = preflightAppCheck()
+
+            val scaledBitmap = if (leafBitmap != null) {
+                withContext(Dispatchers.Default) { prepareBitmapForAi(leafBitmap) }
+            } else {
+                null
+            }
+
             val response = withTimeout(60_000L) {
-                if (leafBitmap != null) {
-                    val scaled = prepareBitmapForAi(leafBitmap)
+                if (scaledBitmap != null) {
                     diseaseModel.generateContent(
                         content {
-                            image(scaled)
+                            image(scaledBitmap)
                             text(prompt)
                         }
                     )
@@ -158,7 +170,7 @@ class KisanAiRepository {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Crop diagnosis failed", e)
-            Result.failure(Exception(friendlyAiError(e), e))
+            Result.failure(Exception(friendlyAiError(e, appCheckError), e))
         }
     }
 
@@ -169,6 +181,7 @@ class KisanAiRepository {
         soilAndWeather: String,
         languageLabel: String = "English"
     ): Result<HarvestAdviceReport> {
+        var appCheckError: Throwable? = null
         return try {
             val prompt = buildString {
                 append("Advise an Indian farmer on optimal harvest time and wholesale market connection.\n")
@@ -182,6 +195,8 @@ class KisanAiRepository {
                         "Write all text values inside the JSON fields in $languageLabel using simple, clear farmer-friendly wording (keep JSON property keys in English as defined in the schema)."
                 )
             }
+
+            appCheckError = preflightAppCheck()
 
             val response = withTimeout(60_000L) {
                 harvestModel.generateContent(prompt)
@@ -207,7 +222,7 @@ class KisanAiRepository {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Harvest advice failed", e)
-            Result.failure(Exception(friendlyAiError(e), e))
+            Result.failure(Exception(friendlyAiError(e, appCheckError), e))
         }
     }
 
@@ -218,6 +233,7 @@ class KisanAiRepository {
         historyPairs: List<Pair<String, String>>,
         languageLabel: String = "English"
     ): Flow<String> = flow {
+        var appCheckError: Throwable? = null
         try {
             val chatHistory = historyPairs.takeLast(6).flatMap { (q, a) ->
                 listOf(
@@ -225,16 +241,23 @@ class KisanAiRepository {
                     content("model") { text(a) }
                 )
             }
-            val chat = chatModel.startChat(history = chatHistory)
             val prompt = buildString {
                 append("[User Role: $userRoleLabel | Region: $userRegion | Preferred Language: $languageLabel]\n")
                 append("Always respond naturally and clearly in $languageLabel.\n")
                 append(userMessage)
             }
 
+            appCheckError = preflightAppCheck()
+
+            val responseStream = if (chatHistory.isEmpty()) {
+                chatModel.generateContentStream(prompt)
+            } else {
+                chatModel.startChat(history = chatHistory).sendMessageStream(prompt)
+            }
+
             val accumulated = StringBuilder()
             withTimeout(60_000L) {
-                chat.sendMessageStream(prompt).collect { chunk ->
+                responseStream.collect { chunk ->
                     val text = chunk.text.orEmpty()
                     if (text.isNotEmpty()) {
                         accumulated.append(text)
@@ -252,23 +275,58 @@ class KisanAiRepository {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Chat streaming failed", e)
-            throw Exception(friendlyAiError(e), e)
+            throw Exception(friendlyAiError(e, appCheckError), e)
         }
     }
 
-    private fun friendlyAiError(error: Throwable): String {
+    /**
+     * Warms and caches the App Check token before Firebase.ai makes its HTTP call (whose internal
+     * AppCheckHeaderProvider times out at 10s), while preserving any underlying App Check exception
+     * so failures on phones surface clearly instead of being hidden behind a generic 403.
+     */
+    private suspend fun preflightAppCheck(): Throwable? {
+        return try {
+            withContext(Dispatchers.IO) {
+                withTimeout(20_000L) {
+                    FirebaseAppCheck.getInstance().getAppCheckToken(false).await()
+                }
+            }
+            null
+        } catch (e: CancellationException) {
+            if (e is TimeoutCancellationException) {
+                Log.w(TAG, "App Check token preflight timed out after 20s", e)
+                e
+            } else {
+                throw e
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "App Check token preflight failed: ${e.message}", e)
+            e
+        }
+    }
+
+    private fun friendlyAiError(error: Throwable, appCheckError: Throwable? = null): String {
         val chain = generateSequence(error) { it.cause }.toList()
         val combinedMessage = chain.mapNotNull { it.message }.joinToString(" | ")
+        val appCheckMsg = appCheckError?.let { err ->
+            generateSequence(err) { it.cause }.mapNotNull { it.message }.joinToString(" | ")
+        }.orEmpty()
+
         return when {
             chain.any { it is UnknownHostException } ->
                 "No internet connection detected. Please connect to mobile data or Wi-Fi and try again."
             combinedMessage.contains("403", ignoreCase = true) ||
                 combinedMessage.contains("AppCheck", ignoreCase = true) ||
-                combinedMessage.contains("App Check", ignoreCase = true) ->
-                "Device verification failed ($combinedMessage). Ensure Google Play Services and internet access are active, then try again."
+                combinedMessage.contains("App Check", ignoreCase = true) ||
+                combinedMessage.contains("PERMISSION_DENIED", ignoreCase = true) -> {
+                val detail = appCheckMsg.ifBlank { combinedMessage }
+                "Device verification failed ($detail). Ensure Google Play Services and internet access are active, then tap Retry."
+            }
             combinedMessage.contains("quota", ignoreCase = true) ||
                 combinedMessage.contains("429", ignoreCase = true) ->
                 "AI service is busy right now. Please wait a moment and tap Retry."
+            appCheckMsg.isNotBlank() && combinedMessage.isBlank() ->
+                "AI connection failed ($appCheckMsg). Please check internet and tap Retry."
             else -> error.localizedMessage ?: "Kisan AI could not complete the request. Please try again."
         }
     }
