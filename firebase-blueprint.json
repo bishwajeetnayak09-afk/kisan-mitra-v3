@@ -1,0 +1,178 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Adult (18+) Farmer or Buyer profile in Kisan Mitra with DPDP age-gate verification",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string", "description": "Display name" },
+        "role": { "type": "string", "enum": ["farmer", "buyer"], "description": "User role: farmer or buyer" },
+        "stateRegion": { "type": "string", "description": "Indian state or region for schemes and markets" },
+        "district": { "type": "string", "description": "District or Mandi hub" },
+        "farmOrBusinessName": { "type": "string", "description": "Farm name or Buyer business name" },
+        "primaryCrops": { "type": "string", "description": "Main crops grown or sourced" },
+        "phoneNumber": { "type": "string", "description": "Optional farmer phone number stored only when opted in" },
+        "allowBuyerCalls": { "type": "boolean", "description": "Farmer opt-in flag to share phone number with buyers whose order was accepted" },
+        "dobIso": { "type": "string", "description": "Date of Birth in YYYY-MM-DD" },
+        "ageYears": { "type": "integer", "description": "Computed age (must be >= 18) at onboarding" },
+        "consentStatus": { "type": "string", "enum": ["verified_adult"], "description": "DPDP 18+ adult consent verification status" },
+        "consentPolicyVersion": { "type": "string", "description": "Accepted DPDP policy version" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["userId", "displayName", "role", "stateRegion", "district", "farmOrBusinessName", "dobIso", "ageYears", "consentStatus", "consentPolicyVersion", "createdAt", "updatedAt"]
+    },
+    "ConsentProofRecord": {
+      "title": "ConsentProofRecord",
+      "description": "Immutable DPDP Act 18+ adult and tracking consent proof record",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "subjectType": { "type": "string", "enum": ["adult", "tracking_preference"] },
+        "dobIso": { "type": "string" },
+        "ageYearsAtConsent": { "type": "integer" },
+        "verificationMethod": { "type": "string" },
+        "consentScope": { "type": "string" },
+        "policyVersion": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "withdrawn"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "subjectType", "dobIso", "ageYearsAtConsent", "verificationMethod", "consentScope", "policyVersion", "status", "createdAt", "updatedAt"]
+    },
+    "GrievanceTicket": {
+      "title": "GrievanceTicket",
+      "description": "DPDP / Consumer Grievance ticket routed to Grievance Officer",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "category": { "type": "string" },
+        "subject": { "type": "string" },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["submitted", "under_review", "resolved"] },
+        "slaTarget": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "category", "subject", "description", "status", "slaTarget", "createdAt", "updatedAt"]
+    },
+    "SavedScheme": {
+      "title": "SavedScheme",
+      "description": "Bookmarked government agricultural scheme for a user",
+      "type": "object",
+      "properties": {
+        "schemeId": { "type": "string", "description": "Scheme identifier" },
+        "title": { "type": "string", "description": "Scheme name" },
+        "category": { "type": "string", "description": "Scheme category" },
+        "stateRegion": { "type": "string", "description": "Applicable state or Central" },
+        "notes": { "type": "string", "description": "Optional user notes" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["schemeId", "title", "category", "stateRegion", "createdAt", "updatedAt"]
+    },
+    "CropListing": {
+      "title": "CropListing",
+      "description": "Direct farm produce listing published by a farmer",
+      "type": "object",
+      "properties": {
+        "farmerId": { "type": "string", "description": "Owner farmer UID" },
+        "farmerName": { "type": "string", "description": "Farmer display name" },
+        "cropName": { "type": "string", "description": "Crop name" },
+        "category": { "type": "string", "description": "Crop category (Grains, Vegetables, Fruits, Pulses, Spices, Oilseeds)" },
+        "variety": { "type": "string", "description": "Crop variety or grade detail" },
+        "stateRegion": { "type": "string", "description": "Origin state" },
+        "district": { "type": "string", "description": "Origin district" },
+        "mandiHub": { "type": "string", "description": "Nearest wholesale Mandi hub" },
+        "pricePerKg": { "type": "number", "description": "Farm-gate price per kg in INR" },
+        "availableKg": { "type": "integer", "description": "Available stock in kg" },
+        "minOrderKg": { "type": "integer", "description": "Minimum order quantity in kg" },
+        "qualityGrade": { "type": "string", "description": "Quality grade e.g. Grade A, Export, Standard" },
+        "harvestWindow": { "type": "string", "description": "Harvest timing or freshness label" },
+        "organic": { "type": "boolean", "description": "Whether organically grown" },
+        "status": { "type": "string", "enum": ["active", "paused", "sold_out"], "description": "Listing visibility status" },
+        "photoUrl": { "type": "string", "description": "Optional HTTPS download URL for the crop photo in Firebase Storage" },
+        "photoStoragePath": { "type": "string", "description": "Optional Firebase Storage object path for photo cleanup" },
+        "lastStockOrderId": { "type": "string", "description": "Order ID from the most recent atomic stock restoration" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["farmerId", "farmerName", "cropName", "category", "variety", "stateRegion", "district", "mandiHub", "pricePerKg", "availableKg", "minOrderKg", "qualityGrade", "harvestWindow", "organic", "status", "createdAt", "updatedAt"]
+    },
+    "BuyerDemand": {
+      "title": "BuyerDemand",
+      "description": "Wholesale buyer or consumer bulk purchase requirement",
+      "type": "object",
+      "properties": {
+        "buyerId": { "type": "string", "description": "Owner buyer UID" },
+        "buyerName": { "type": "string", "description": "Buyer display name" },
+        "businessName": { "type": "string", "description": "Buyer business or Mandi trader name" },
+        "cropName": { "type": "string", "description": "Requested crop name" },
+        "category": { "type": "string", "description": "Crop category" },
+        "requiredKg": { "type": "integer", "description": "Needed quantity in kg" },
+        "targetPricePerKg": { "type": "number", "description": "Target price per kg in INR" },
+        "stateRegion": { "type": "string", "description": "Preferred state/region" },
+        "mandiHub": { "type": "string", "description": "Delivery Mandi or city" },
+        "notes": { "type": "string", "description": "Quality or packaging requirements" },
+        "status": { "type": "string", "enum": ["open", "fulfilled", "closed"], "description": "Demand status" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["buyerId", "buyerName", "businessName", "cropName", "category", "requiredKg", "targetPricePerKg", "stateRegion", "mandiHub", "status", "createdAt", "updatedAt"]
+    },
+    "OrderTransaction": {
+      "title": "OrderTransaction",
+      "description": "Direct farm-to-buyer order request record (payments settled directly outside the app)",
+      "type": "object",
+      "properties": {
+        "buyerId": { "type": "string", "description": "Buyer UID" },
+        "buyerName": { "type": "string", "description": "Buyer display name" },
+        "farmerId": { "type": "string", "description": "Farmer UID" },
+        "farmerName": { "type": "string", "description": "Farmer display name" },
+        "participantIds": { "type": "array", "description": "Array of [buyerId, farmerId] for scoped access" },
+        "listingId": { "type": "string", "description": "Referenced CropListing document ID" },
+        "cropName": { "type": "string", "description": "Requested crop name" },
+        "quantityKg": { "type": "integer", "description": "Requested quantity in kg" },
+        "pricePerKg": { "type": "number", "description": "Listed price per kg in INR" },
+        "totalAmount": { "type": "number", "description": "Estimated direct trade value in INR (settled outside app)" },
+        "orderStatus": { "type": "string", "enum": ["requested", "accepted", "rejected", "dispatched", "delivered", "cancelled"], "description": "Order request lifecycle status" },
+        "deliveryLocation": { "type": "string", "description": "Delivery Mandi or town" },
+        "farmerPhone": { "type": "string", "description": "Optional farmer contact phone shared only on accepted/dispatched orders when farmer opted in" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["buyerId", "buyerName", "farmerId", "farmerName", "participantIds", "listingId", "cropName", "quantityKg", "pricePerKg", "totalAmount", "orderStatus", "deliveryLocation", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile document isolated to the authenticated user"
+    },
+    "/users/{userId}/saved_schemes/{schemeId}": {
+      "schema": { "$ref": "#/entities/SavedScheme" },
+      "description": "Bookmarked government schemes for the authenticated user"
+    },
+    "/users/{userId}/consent_records/{recordId}": {
+      "schema": { "$ref": "#/entities/ConsentProofRecord" },
+      "description": "Immutable DPDP Act 18+ adult and tracking consent proof logs"
+    },
+    "/users/{userId}/grievances/{ticketId}": {
+      "schema": { "$ref": "#/entities/GrievanceTicket" },
+      "description": "User privacy and consumer grievance tickets"
+    },
+    "/listings/{listingId}": {
+      "schema": { "$ref": "#/entities/CropListing" },
+      "description": "Direct farm crop listings readable when active or owned by the farmer"
+    },
+    "/buyer_demands/{demandId}": {
+      "schema": { "$ref": "#/entities/BuyerDemand" },
+      "description": "Wholesale buyer requirements readable when open or owned by the buyer"
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/OrderTransaction" },
+      "description": "Direct farm-to-buyer order requests scoped to participants"
+    }
+  }
+}

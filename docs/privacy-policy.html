@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Privacy Policy — Kisan Mitra</title>
+  <style>
+    :root {
+      --green: #1b5e20;
+      --text: #1c241d;
+      --muted: #526054;
+      --border: #d5e2d6;
+      --bg: #f8fbf8;
+    }
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    .wrap {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 28px 20px 56px;
+    }
+    .nav {
+      margin-bottom: 18px;
+      font-size: 0.95rem;
+    }
+    .nav a { color: var(--green); font-weight: 600; text-decoration: none; margin-right: 14px; }
+    article {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px 24px;
+    }
+    h1 { margin-top: 0; color: var(--green); font-size: 1.7rem; }
+    h2 { color: var(--green); font-size: 1.18rem; margin-top: 24px; }
+    ul { padding-left: 20px; }
+    li { margin-bottom: 6px; }
+    .meta { color: var(--muted); font-size: 0.92rem; margin-bottom: 18px; }
+    .callout {
+      background: #f1f8e9;
+      border-left: 4px solid var(--green);
+      padding: 12px 14px;
+      border-radius: 6px;
+      margin: 14px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="nav">
+      <a href="https://bishwajeetnayak09-afk.github.io/kisan-mitra-v3/">Home</a>
+      <a href="https://bishwajeetnayak09-afk.github.io/kisan-mitra-v3/delete-account.html">Account Deletion</a>
+    </div>
+
+    <article>
+      <h1>Privacy Policy — Kisan Mitra</h1>
+      <p class="meta">
+        <strong>App Package:</strong> com.bishwajeetnayak.kisanmitra &bull;
+        <strong>Last Updated:</strong> December 17, 2026
+      </p>
+
+      <div class="callout">
+        <strong>18+ Only &amp; Off-App Direct Trade:</strong> Kisan Mitra is strictly for adults aged 18 and above. Kisan Mitra is not a government app, and all crop order payments occur directly between buyer and farmer outside the app.
+      </div>
+
+      <h2>1. Data We Actually Collect</h2>
+      <ul>
+        <li><strong>Google Sign-In &amp; Account Authentication:</strong> When you sign in with Google (via Android Credential Manager and Firebase Authentication), we receive your Firebase User ID (UID), Google display name, and Google account email address for authentication and account deletion re-verification. Your email address is not copied into your public marketplace profile.</li>
+        <li><strong>User Profile &amp; Eligibility Data (Cloud Firestore):</strong> Full name (<code>displayName</code>), selected role (<code>farmer</code> or <code>buyer</code>), state/region, district/nearest Mandi, farm or business name, primary crops grown/sourced, Date of Birth &amp; calculated age (strictly to verify you are 18+), consent status, and policy version.</li>
+        <li><strong>Optional Phone Calling Opt-In (Cloud Firestore):</strong> Farmers may optionally enter a phone number and turn on "Allow buyers to call me". By default this is OFF. Your phone number is stored privately on your profile and is shared on an order ONLY if you opt in and accept a buyer's order request, and is cleared after delivery, cancellation, or account deletion.</li>
+        <li><strong>Consent &amp; Grievance Records (Cloud Firestore):</strong> Timestamped records of your 18+ eligibility confirmation, optional tracking preference choices (<code>analytics</code> and <code>sessionDiagnostics</code>, both strictly OFF by default), and any grievance support tickets you submit (category, subject, description).</li>
+        <li><strong>Marketplace, Listing Photos &amp; Order Request Data (Cloud Firestore &amp; Firebase Storage):</strong> Crop listings you publish (crop name, category, variety, state, district, Mandi hub, price per kg, available kg, minimum order kg, quality grade, harvest window, organic flag, and an optional crop photo you select via the Android Photo Picker and upload to Firebase Storage), buyer wholesale demands, bookmarked government schemes, and order requests (buyer/farmer UIDs and display names, crop, quantity, price per kg, estimated total, order status, and buyer-entered delivery location).</li>
+        <li><strong>AI Crop Doctor &amp; Advisor Inputs (Firebase AI Logic):</strong> Crop leaf photos you explicitly select using the zero-permission Android Photo Picker and text questions/crop details you enter are transmitted securely to Firebase AI Logic (Gemini) protected by Firebase App Check solely to generate agricultural and harvest advice. AI responses are advisory only and should be confirmed with a local agriculture officer.</li>
+        <li><strong>Local App Preferences (On-Device SharedPreferences):</strong> Selected app display language and your consent banner choices.</li>
+      </ul>
+
+      <h2>2. Data We Do NOT Collect</h2>
+      <ul>
+        <li><strong>No Payment or Financial Data:</strong> Kisan Mitra has no in-app payments, escrow, subscriptions, or UPI collection. We do not collect bank account numbers, UPI IDs, card details, or transaction PINs.</li>
+        <li><strong>No Children's Data (Under 18 Blocked):</strong> Users under 18 are blocked during onboarding before a profile is stored.</li>
+        <li><strong>No Hidden Session Replay, Call Interception, or Background File Scanning:</strong> Session screen replay is turned off. Photos are accessed only when you manually choose an image in the Android Photo Picker. Tapping "Call farmer" simply opens your phone dialer (no call permission or call logs are accessed).</li>
+      </ul>
+
+      <h2>3. How We Use &amp; Share Data</h2>
+      <ul>
+        <li>To authenticate your account and enforce per-user access control in Cloud Firestore and Firebase Storage.</li>
+        <li>To display farmer crop listings (and optional crop photos), buyer wholesale demands, and order request statuses between matched buyers and farmers—and share the farmer's phone number only with a buyer whose order was accepted when the farmer explicitly opts in.</li>
+        <li>To deliver on-demand Gemini crop disease and harvest guidance when you submit a query or photo.</li>
+        <li>Infrastructure processors used: Google Firebase (Authentication, Cloud Firestore, Firebase Storage, Firebase App Check, Firebase AI Logic). We do not sell personal data or run third-party ad networks.</li>
+      </ul>
+
+      <h2>4. Retention &amp; Account Deletion</h2>
+      <p>Your profile, saved schemes, consent records, grievances, crop listings, and buyer demands are retained until you delete your account. When you delete your account, open orders are cancelled (restoring reserved stock for accepted orders), your name in order history is replaced with <code>"Deleted user"</code>, and your buyer delivery location is cleared. See our <a href="https://bishwajeetnayak09-afk.github.io/kisan-mitra-v3/delete-account.html">Account Deletion page</a> for details.</p>
+
+      <h2>5. Security &amp; Grievance Contact</h2>
+      <p>All Firestore operations require authenticated Google accounts and server-validated security rules, and AI calls are protected by Firebase App Check. Sensitive identifiers in diagnostic logs are masked.</p>
+      <p>
+        <strong>Grievance &amp; Data Protection Contact:</strong><br>
+        Bishwajeet Nayak (Developer &amp; Grievance Contact)<br>
+        Email: <a href="mailto:bishwajeetnayak09@gmail.com">bishwajeetnayak09@gmail.com</a><br>
+        Response SLA: Acknowledgment within 24 hours; resolution within 15 days under IT Rules 2021 &amp; DPDP Rules 2025.
+      </p>
+    </article>
+  </div>
+</body>
+</html>

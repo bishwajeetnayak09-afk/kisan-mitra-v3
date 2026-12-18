@@ -1,0 +1,30 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Global deny by default
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    // Crop listing photos scoped strictly under the owning farmer's UID folder
+    match /listing_photos/{userId}/{listingId}/{fileName} {
+      // Signed-in marketplace users can view a listing image URL, but cannot browse directories
+      allow get: if request.auth != null;
+      allow list: if false;
+
+      // Only the owning farmer can upload/replace an image <= 5 MB in safe web/photo formats
+      allow create, update: if request.auth != null
+                            && request.auth.uid == userId
+                            && listingId.matches('^[a-zA-Z0-9_\\-]{1,128}$')
+                            && fileName.matches('^[a-zA-Z0-9_.\\-]{1,80}$')
+                            && request.resource != null
+                            && request.resource.size > 0
+                            && request.resource.size <= 5 * 1024 * 1024
+                            && request.resource.contentType.matches('image/(jpeg|jpg|png|webp)');
+
+      // Only the owning farmer can delete their listing photo (including during account deletion)
+      allow delete: if request.auth != null && request.auth.uid == userId;
+    }
+  }
+}

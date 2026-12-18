@@ -1,0 +1,20 @@
+# Security Summary
+
+- **DPDP Act 2023 / Rules 2025 Age Gate & Verifiable Parental Consent**: Added mandatory Date of Birth (`YYYY-MM-DD`) verification (`AgeGateValidator`, `AgeGateComponents.kt`, `RoleOnboardingScreen`) before any user profile or marketplace data is persisted. Users under 13 are blocked; users aged 13–17 are blocked from creating profiles until a parent/legal guardian provides name, verified email/mobile contact, explicit consent declaration, and 6-digit verification confirmation. Immutable timestamped proof is stored in `/users/{userId}/consent_records/{recordId}` and enforced server-side in `firestore.rules`.
+- **Secrets Hygiene, PII Redaction & 72-Hour Breach Readiness**: Audited all source and config files—confirmed no private API keys, `service_role` keys, or `GEMINI_API_KEY` exist in client code or `.env.example`, and AI calls authenticate via Firebase App Check (`AppCheckHelper.kt`). Hardened `FirestoreErrorHandler.kt` with `SensitiveDataMasker` to redact emails, UIDs, phones, UPI IDs, OTPs, card numbers, and DOBs before logging; disabled unencrypted cloud auto-backup in `AndroidManifest.xml`, `backup_rules.xml`, and `data_extraction_rules.xml`; tightened `firestore.rules` with `orders` `totalAmount == quantityKg * pricePerKg` integrity enforcement; and added an interactive **72-Hour DPBI Breach Checklist & Report Generator** (`BreachReadinessDialog`).
+- **Session Replay & Tracking Consent (Default OFF)**: Verified zero third-party session replay/analytics SDKs exist (`PostHog`, `Hotjar`, `Clarity`, `Mixpanel` absent). Added `ConsentPreferencesStore` and `TrackingConsentBannerDialog` requiring explicit affirmative consent before optional analytics or masked diagnostics activate (both strictly `false` by default, equal-prominence `Essential Only` / `Save Choices` buttons, 1-tap consent withdrawal, and DPDP Sec. 11/12 Data Export & Account Erasure in Profile).
+- **CCPA Dark Patterns & RBI e-Mandate Auto-Debit Compliance**: Added transparent pre-payment Pricing, Cancellation, Refund Policy, and Grievance Officer disclosures in `SecureCheckoutDialog` and `SubscriptionMandateDialog`; prominent **1-Click Cancel Subscription** in Profile and Subscription dialog; **24-Hour RBI Pre-Debit Notification** (Email + SMS/WhatsApp dispatch preview) with **1-Click Opt-Out**; and clickable **LegalFooterStrip** + **Grievance Officer** ticket system across Auth, Onboarding, Checkout, and Profile.
+
+## PoC Verification
+
+### 1. Firestore Security Rules & Cross-User / Minor Isolation (`firestore.test.js`)
+Executed against local single-database Firestore Emulator (`127.0.0.1:8085`) matching `firebase.json`:
+- Verified unauthenticated reads/writes across `users`, `listings`, `buyer_demands`, and `orders` fail (`PERMISSION_DENIED`).
+- Verified `<18` minor onboarding WITHOUT `guardianName`, `guardianContact`, and `consentStatus == 'parental_verified'` fails (`assertFails`), and `<13` child onboarding fails (`assertFails`).
+- Verified `<18` minor onboarding WITH verifiable parental consent succeeds alongside immutable `/users/{uid}/consent_records/{recordId}` creation, while attempts to mutate immutable consent logs or access cross-user `consent_records` fail (`assertFails`).
+- Verified RBI e-Mandate subscription creation enforces `preDebitNoticeWindowHours >= 24`, 1-click cancellation transitions `status` -> `'cancelled'`, 24-hour pre-debit notices support 1-click `'opted_out'`, and cross-user reads fail.
+- Verified `orders` create rejects tampered `totalAmount` payloads (`totalAmount = 1.0` for `100 * 31.5`).
+
+### 2. Static Invariant & Compilation Verification
+- Confirmed zero occurrences of `signInAnonymously`, `signInWithEmailAndPassword`, client `.apps.googleusercontent.com` overrides, or hardcoded `GEMINI_API_KEY` in `app/src/main/`.
+- Compiled full Android project cleanly via Gradle (`compile_applet` / `./gradlew :app:testDebugUnitTest`) and verified JVM unit tests (`ComplianceUnitTest`) for age evaluation, PII redaction, RBI pre-debit notice formatting, and 72-hour DPBI breach report output.

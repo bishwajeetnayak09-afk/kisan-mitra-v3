@@ -1,0 +1,129 @@
+{
+  "project_info": {
+    "project_number": "574422137054",
+    "project_id": "gen-lang-client-0673266982",
+    "storage_bucket": "gen-lang-client-0673266982.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:574422137054:android:13bebe13e35cb564a82a4f",
+        "android_client_info": {
+          "package_name": "com.aistudio.kisanmitra.rkmvxp"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "574422137054-rmbtbjg7kcu6gtqhvce95ic5g0kfscsf.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.kisanmitra.rkmvxp",
+            "certificate_hash": "fd857ff29a7e322d7d1654555148f9199a4e147b"
+          }
+        },
+        {
+          "client_id": "574422137054-ne72pkqvkjrnkqo23e9tagv1c2onuugj.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC1Izjis3arqWApak6ZHSfLY46zlLmz-fI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "574422137054-ne72pkqvkjrnkqo23e9tagv1c2onuugj.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:574422137054:android:f1c68df39b31e475a82a4f",
+        "android_client_info": {
+          "package_name": "com.aistudio.nemesisarena.vqrtxk"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "574422137054-3ni3l2gfcfbsutre152e8i9ucqc2dvvb.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.nemesisarena.vqrtxk",
+            "certificate_hash": "8f05ed98919197405fc466cff4b6d7aaceaabeba"
+          }
+        },
+        {
+          "client_id": "574422137054-ne72pkqvkjrnkqo23e9tagv1c2onuugj.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC1Izjis3arqWApak6ZHSfLY46zlLmz-fI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "574422137054-ne72pkqvkjrnkqo23e9tagv1c2onuugj.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:574422137054:android:3ab70075f169c3bfa82a4f",
+        "android_client_info": {
+          "package_name": "com.bishwajeetnayak.kisanmitra"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "574422137054-5bgmd35tecb476pvcuu0omdmmo4sg9m5.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.bishwajeetnayak.kisanmitra",
+            "certificate_hash": "fd857ff29a7e322d7d1654555148f9199a4e147b"
+          }
+        },
+        {
+          "client_id": "574422137054-sv3n5h3tmuoqluiee6uqkpq90lpcho3f.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.bishwajeetnayak.kisanmitra",
+            "certificate_hash": "cb2874e44b3ef7ad76a0baab62f1a2557b8a9486"
+          }
+        },
+        {
+          "client_id": "574422137054-ne72pkqvkjrnkqo23e9tagv1c2onuugj.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC1Izjis3arqWApak6ZHSfLY46zlLmz-fI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "574422137054-ne72pkqvkjrnkqo23e9tagv1c2onuugj.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
