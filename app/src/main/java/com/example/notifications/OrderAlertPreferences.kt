@@ -122,6 +122,45 @@ data class OrderAlertSettingsState(
     val permissionPromptDismissed: Boolean = false
 )
 
+enum class OrderAlertToggleOutcome {
+    ENABLE_IMMEDIATELY,
+    DISABLE,
+    REQUEST_PERMISSION_WITH_RATIONALE
+}
+
+/**
+ * Pure decision helper for toggling order alerts on Android < 13 and Android 13+.
+ * Only requests POST_NOTIFICATIONS after the user tries to enable alerts.
+ */
+fun resolveOrderAlertToggle(
+    requestedEnabled: Boolean,
+    needsRuntimePermission: Boolean,
+    permissionGranted: Boolean
+): OrderAlertToggleOutcome {
+    if (!requestedEnabled) return OrderAlertToggleOutcome.DISABLE
+    return if (needsRuntimePermission && !permissionGranted) {
+        OrderAlertToggleOutcome.REQUEST_PERMISSION_WITH_RATIONALE
+    } else {
+        OrderAlertToggleOutcome.ENABLE_IMMEDIATELY
+    }
+}
+
+/**
+ * Resolves the state change after the runtime POST_NOTIFICATIONS dialog finishes.
+ */
+data class OrderAlertPermissionResultState(
+    val enabled: Boolean,
+    val shouldShowDeniedMessage: Boolean
+)
+
+fun resolveNotificationPermissionResult(granted: Boolean): OrderAlertPermissionResultState {
+    return if (granted) {
+        OrderAlertPermissionResultState(enabled = true, shouldShowDeniedMessage = false)
+    } else {
+        OrderAlertPermissionResultState(enabled = false, shouldShowDeniedMessage = true)
+    }
+}
+
 class OrderAlertPreferences(
     context: Context,
     private val userId: String

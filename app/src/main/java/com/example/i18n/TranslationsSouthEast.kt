@@ -277,8 +277,7 @@ fun odiaStrings() = AppStrings(
     notifOrderStatusTitle = { crop, status -> "$crop ଅର୍ଡର: $status" },
     notifOrderStatusBody = { crop, qtyKg, status -> "ଆପଣଙ୍କ $qtyKg କେଜି $crop ଅର୍ଡର ଏବେ $status।" }
     ),
-    // TODO(i18n): Translate phase4 strings into Odia
-    phase4 = englishPhase4Strings()
+    phase4 = odiaPhase4Strings()
 )
 
 fun bengaliStrings() = AppStrings(
@@ -558,8 +557,7 @@ fun bengaliStrings() = AppStrings(
     notifOrderStatusTitle = { crop, status -> "$crop অর্ডার: $status" },
     notifOrderStatusBody = { crop, qtyKg, status -> "আপনার $qtyKg কেজি $crop অর্ডার এখন $status।" }
     ),
-    // TODO(i18n): Translate phase4 strings into Bengali
-    phase4 = englishPhase4Strings()
+    phase4 = bengaliPhase4Strings()
 )
 
 fun tamilStrings() = AppStrings(
@@ -839,8 +837,7 @@ fun tamilStrings() = AppStrings(
     notifOrderStatusTitle = { crop, status -> "$crop ஆர்டர்: $status" },
     notifOrderStatusBody = { crop, qtyKg, status -> "உங்கள் $qtyKg கிலோ $crop ஆர்டர் இப்போது $status." }
     ),
-    // TODO(i18n): Translate phase4 strings into Tamil
-    phase4 = englishPhase4Strings()
+    phase4 = tamilPhase4Strings()
 )
 
 fun teluguStrings() = AppStrings(
@@ -1120,8 +1117,7 @@ fun teluguStrings() = AppStrings(
     notifOrderStatusTitle = { crop, status -> "$crop ఆర్డర్: $status" },
     notifOrderStatusBody = { crop, qtyKg, status -> "మీ $qtyKg కిలోల $crop ఆర్డర్ ఇప్పుడు $status." }
     ),
-    // TODO(i18n): Translate phase4 strings into Telugu
-    phase4 = englishPhase4Strings()
+    phase4 = teluguPhase4Strings()
 )
 
 fun kannadaStrings() = AppStrings(
@@ -1401,6 +1397,5 @@ fun kannadaStrings() = AppStrings(
     notifOrderStatusTitle = { crop, status -> "$crop ಆರ್ಡರ್: $status" },
     notifOrderStatusBody = { crop, qtyKg, status -> "ನಿಮ್ಮ $qtyKg ಕೆಜಿ $crop ಆರ್ಡರ್ ಈಗ $status." }
     ),
-    // TODO(i18n): Translate phase4 strings into Kannada
-    phase4 = englishPhase4Strings()
+    phase4 = kannadaPhase4Strings()
 )

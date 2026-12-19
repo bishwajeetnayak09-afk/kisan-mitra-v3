@@ -3,9 +3,6 @@ package com.example.i18n
 /**
  * Strings extracted from UI composables in Phase 4 (item #17) so no hardcoded English
  * Text("...") / label / placeholder remains outside the i18n package.
- *
- * Non-English locales currently delegate to [englishPhase4Strings] where full human
- * translation is pending — each such locale is marked with TODO(i18n).
  */
 data class Phase4Strings(
     // Common
@@ -115,7 +112,14 @@ data class Phase4Strings(
     val optimalHarvestWindowLabel: String,
     val fairPriceBenchmarkLabel: (String) -> String,
     val directBuyerPitchLabel: String,
-    val askAiAnythingTitle: String
+    val askAiAnythingTitle: String,
+
+    // Order Alert Notification Permission (Android 13+)
+    val orderAlertsDescription: String,
+    val orderAlertsRationaleTitle: String,
+    val orderAlertsRationaleBody: String,
+    val orderAlertsAllowBtn: String,
+    val orderAlertsPermissionDeniedMsg: String
 )
 
 fun englishPhase4Strings(): Phase4Strings = Phase4Strings(
@@ -218,5 +222,11 @@ fun englishPhase4Strings(): Phase4Strings = Phase4Strings(
     optimalHarvestWindowLabel = "Optimal Harvest Window",
     fairPriceBenchmarkLabel = { range -> "Fair Price Benchmark: $range" },
     directBuyerPitchLabel = "Direct Buyer Pitch",
-    askAiAnythingTitle = "Ask Kisan Mitra AI Anything"
+    askAiAnythingTitle = "Ask Kisan Mitra AI Anything",
+
+    orderAlertsDescription = "Get notified when new orders arrive or order statuses change.",
+    orderAlertsRationaleTitle = "Allow Order Alert Notifications",
+    orderAlertsRationaleBody = "Kisan Mitra needs notification permission to alert you about new buyer order requests and order updates (accepted, rejected, dispatched).",
+    orderAlertsAllowBtn = "Allow Notifications",
+    orderAlertsPermissionDeniedMsg = "Notification permission was denied, so order alerts were turned off. You can enable it anytime in Android Settings."
 )

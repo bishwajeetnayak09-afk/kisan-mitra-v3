@@ -277,29 +277,7 @@ fun hindiStrings() = AppStrings(
     notifOrderStatusTitle = { crop, status -> "$crop ऑर्डर: $status" },
     notifOrderStatusBody = { crop, qtyKg, status -> "आपका $qtyKg किग्रा $crop ऑर्डर अब $status है।" }
     ),
-    // TODO(i18n): Complete remaining Hindi translations for phase4 form labels & placeholders
-    phase4 = englishPhase4Strings().copy(
-        selectLabel = "चुनें",
-        doneLabel = "हो गया",
-        sendingLabel = "भेजा जा रहा है...",
-        emailGrievanceOfficerBtn = "शिकायत अधिकारी को ईमेल करें",
-        privacyDpdpRightsTitle = "गोपनीयता और DPDP अधिकार",
-        exportDeleteDataBtn = "मेरा डेटा निर्यात / हटाएँ",
-        noMatchingSchemesTitle = "कोई मेल खाने वाली योजना नहीं",
-        eligibilityTitle = "पात्रता",
-        requiredDocsTitle = "आवश्यक दस्तावेज़",
-        howToApplyTitle = "आवेदन कैसे करें",
-        askKisanAiBtn = "किसान AI से पूछें",
-        removeBookmarkDesc = "बुकमार्क हटाएँ",
-        saveSchemeDesc = "योजना सहेजें",
-        unverifiedSchemesSectionTitle = "असत्यापित — आधिकारिक पोर्टल जाँचें",
-        unverifiedSchemesSectionNote = "इन योजनाओं की जानकारी अभी आधिकारिक पोर्टल से सत्यापित नहीं की गई है। आवेदन करने से पहले आधिकारिक पोर्टल लिंक अवश्य खोलें।",
-        closeRequirementBtn = "माँग बंद करें",
-        postRequirementBtn = "माँग पोस्ट करें",
-        postingLabel = "पोस्ट हो रहा है...",
-        statusActiveLabel = "सक्रिय",
-        statusPausedLabel = "रोका गया"
-    )
+    phase4 = hindiPhase4Strings()
 )
 
 fun marathiStrings() = AppStrings(
@@ -579,8 +557,7 @@ fun marathiStrings() = AppStrings(
     notifOrderStatusTitle = { crop, status -> "$crop ऑर्डर: $status" },
     notifOrderStatusBody = { crop, qtyKg, status -> "तुमची $qtyKg किलो $crop ऑर्डर आता $status आहे." }
     ),
-    // TODO(i18n): Translate phase4 strings into Marathi
-    phase4 = englishPhase4Strings()
+    phase4 = marathiPhase4Strings()
 )
 
 fun punjabiStrings() = AppStrings(
@@ -860,8 +837,7 @@ fun punjabiStrings() = AppStrings(
     notifOrderStatusTitle = { crop, status -> "$crop ਆਰਡਰ: $status" },
     notifOrderStatusBody = { crop, qtyKg, status -> "ਤੁਹਾਡਾ $qtyKg ਕਿਲੋ $crop ਆਰਡਰ ਹੁਣ $status ਹੈ।" }
     ),
-    // TODO(i18n): Translate phase4 strings into Punjabi
-    phase4 = englishPhase4Strings()
+    phase4 = punjabiPhase4Strings()
 )
 
 fun gujaratiStrings() = AppStrings(
@@ -1141,6 +1117,5 @@ fun gujaratiStrings() = AppStrings(
     notifOrderStatusTitle = { crop, status -> "$crop ઓર્ડર: $status" },
     notifOrderStatusBody = { crop, qtyKg, status -> "તમારો $qtyKg કિલો $crop ઓર્ડર હવે $status છે." }
     ),
-    // TODO(i18n): Translate phase4 strings into Gujarati
-    phase4 = englishPhase4Strings()
+    phase4 = gujaratiPhase4Strings()
 )

@@ -102,6 +102,9 @@ import com.example.model.UserRole
 import com.example.model.filterDemandsForBlockedUsers
 import com.example.model.filterListingsForBlockedUsers
 import com.example.model.filterOrdersForBlockedUsers
+import com.example.notifications.OrderAlertNotificationHelper
+import com.example.notifications.OrderAlertPreferences
+import com.example.notifications.OrderAlertScheduler
 import com.example.ui.AccountDeletionUiState
 import com.example.ui.ComplianceViewModel
 import com.example.ui.KisanViewModel
@@ -571,6 +574,10 @@ private fun MainScaffold(
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
     val lastReceiptOrder by viewModel.lastReceiptOrder.collectAsStateWithLifecycle()
 
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+    val orderAlertPrefs = remember(profile.userId) { OrderAlertPreferences(appContext, profile.userId) }
+    val orderAlertSettings by orderAlertPrefs.settings.collectAsStateWithLifecycle()
+
     val consentRecordsState by complianceViewModel.consentRecords.collectAsStateWithLifecycle()
     val isComplianceBusy by complianceViewModel.isBusy.collectAsStateWithLifecycle()
     val exportedDataJson by complianceViewModel.exportedDataJson.collectAsStateWithLifecycle()
@@ -950,6 +957,24 @@ private fun MainScaffold(
                             onOpenPrivacyManager = { showPrivacyManagerDialog = true },
                             onOpenBlockedUsers = { showBlockedUsersDialog = true },
                             onOpenPolicy = onOpenPolicy,
+                            orderAlertSettings = orderAlertSettings,
+                            onToggleFarmerAlerts = { enabled ->
+                                orderAlertPrefs.setFarmerAlertsEnabled(enabled)
+                                val anyEnabled = enabled || orderAlertPrefs.settings.value.buyerAlertsEnabled
+                                OrderAlertScheduler.syncSchedule(
+                                    appContext,
+                                    anyEnabled && OrderAlertNotificationHelper.hasNotificationPermission(appContext)
+                                )
+                            },
+                            onToggleBuyerAlerts = { enabled ->
+                                orderAlertPrefs.setBuyerAlertsEnabled(enabled)
+                                val anyEnabled = orderAlertPrefs.settings.value.farmerAlertsEnabled || enabled
+                                OrderAlertScheduler.syncSchedule(
+                                    appContext,
+                                    anyEnabled && OrderAlertNotificationHelper.hasNotificationPermission(appContext)
+                                )
+                            },
+                            onShowMessage = onShowMessage,
                             onSaveProfile = { name, role, state, district, org, crops, phone, allowCalls ->
                                 viewModel.saveProfile(
                                     displayName = name,

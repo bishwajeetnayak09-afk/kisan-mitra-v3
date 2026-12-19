@@ -252,7 +252,6 @@ data class AppStrings(
 
     val phase1: Phase1Strings,
     val stage2: Stage2Strings,
-    // TODO(i18n): Translate phase4 entries for non-English locales (hi partial, mr/pa/gu/or/bn/ta/te/kn fallback to English)
     val phase4: Phase4Strings
 ) {
     // Phase 1: AI Reporting, Localized AI Errors & App Check Init Error
