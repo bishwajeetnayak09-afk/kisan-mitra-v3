@@ -47,6 +47,24 @@ function validTimestamp() {
   return new Date(Date.now() - 2000);
 }
 
+async function seedUserRole(ctx, uid, role) {
+  const ts = validTimestamp();
+  await ctx.firestore().collection("users").doc(uid).set({
+    userId: uid,
+    displayName: role === "farmer" ? "Ramesh Patel" : "Anita Deshmukh",
+    role,
+    stateRegion: "Madhya Pradesh",
+    district: "Sehore",
+    farmOrBusinessName: role === "farmer" ? "Green Valley Farm" : "Fresh Traders",
+    ageYears: 32,
+    isAdultConfirmed: true,
+    consentStatus: "self_declared_adult",
+    consentPolicyVersion: "DPDP-2025-v2-18Plus",
+    createdAt: ts,
+    updatedAt: ts,
+  });
+}
+
 test("Unauthenticated user: denied across all collections", async () => {
   const unauthDb = testEnv.unauthenticatedContext().firestore();
   await assertFails(unauthDb.collection("users").doc(FARMER_UID).get());
@@ -84,7 +102,7 @@ test("18+ Age Gate & Account Erasure: 18+ adults allowed, <18 and guardian flows
   const otherDb = testEnv.authenticatedContext(OTHER_UID).firestore();
   const ts = validTimestamp();
 
-  // Valid 18+ adult profile create
+  // Valid 18+ adult profile create (self-declared, NO full dobIso stored)
   await assertSucceeds(
     farmerDb.collection("users").doc(FARMER_UID).set({
       userId: FARMER_UID,
@@ -94,16 +112,35 @@ test("18+ Age Gate & Account Erasure: 18+ adults allowed, <18 and guardian flows
       district: "Sehore",
       farmOrBusinessName: "Green Valley Farm",
       primaryCrops: "Wheat, Soybean",
-      dobIso: "1988-05-14",
       ageYears: 38,
-      consentStatus: "verified_adult",
-      consentPolicyVersion: "DPDP-2025-v1",
+      isAdultConfirmed: true,
+      consentStatus: "self_declared_adult",
+      consentPolicyVersion: "DPDP-2025-v2-18Plus",
       createdAt: ts,
       updatedAt: ts,
     })
   );
 
-  // Valid 18+ consent record
+  // Storing full dobIso on user profile MUST FAIL
+  await assertFails(
+    otherDb.collection("users").doc(OTHER_UID).set({
+      userId: OTHER_UID,
+      displayName: "Other User",
+      role: "buyer",
+      stateRegion: "Madhya Pradesh",
+      district: "Indore",
+      farmOrBusinessName: "Other Traders",
+      dobIso: "1990-01-01",
+      ageYears: 36,
+      isAdultConfirmed: true,
+      consentStatus: "self_declared_adult",
+      consentPolicyVersion: "DPDP-2025-v2-18Plus",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Valid 18+ consent record (NO full dobIso stored)
   await assertSucceeds(
     farmerDb
       .collection("users")
@@ -113,18 +150,40 @@ test("18+ Age Gate & Account Erasure: 18+ adults allowed, <18 and guardian flows
       .set({
         userId: FARMER_UID,
         subjectType: "adult",
-        dobIso: "1988-05-14",
         ageYearsAtConsent: 38,
-        verificationMethod: "self_attested_dob",
+        isAdultConfirmed: true,
+        verificationMethod: "self_declared_18_plus",
         consentScope: "account_onboarding_and_marketplace",
-        policyVersion: "DPDP-2025-v1",
+        policyVersion: "DPDP-2025-v2-18Plus",
         status: "active",
         createdAt: ts,
         updatedAt: ts,
       })
   );
 
-  // Under-18 (age 17) MUST FAIL even if claiming verified_adult
+  // Legacy tracking_preference consent record with fake dobIso MUST FAIL
+  await assertFails(
+    farmerDb
+      .collection("users")
+      .doc(FARMER_UID)
+      .collection("consent_records")
+      .doc("consent_tracking_fake")
+      .set({
+        userId: FARMER_UID,
+        subjectType: "tracking_preference",
+        dobIso: "verified_on_profile",
+        ageYearsAtConsent: 18,
+        isAdultConfirmed: true,
+        verificationMethod: "explicit_banner_action",
+        consentScope: "analytics=false",
+        policyVersion: "DPDP-2025-v2-18Plus",
+        status: "withdrawn",
+        createdAt: ts,
+        updatedAt: ts,
+      })
+  );
+
+  // Under-18 (age 17) MUST FAIL even if claiming self_declared_adult
   await assertFails(
     minorDb.collection("users").doc(MINOR_UID).set({
       userId: MINOR_UID,
@@ -133,10 +192,10 @@ test("18+ Age Gate & Account Erasure: 18+ adults allowed, <18 and guardian flows
       stateRegion: "Punjab",
       district: "Ludhiana",
       farmOrBusinessName: "Family Fields",
-      dobIso: "2009-08-10",
       ageYears: 17,
-      consentStatus: "verified_adult",
-      consentPolicyVersion: "DPDP-2025-v1",
+      isAdultConfirmed: true,
+      consentStatus: "self_declared_adult",
+      consentPolicyVersion: "DPDP-2025-v2-18Plus",
       createdAt: ts,
       updatedAt: ts,
     })
@@ -151,13 +210,13 @@ test("18+ Age Gate & Account Erasure: 18+ adults allowed, <18 and guardian flows
       stateRegion: "Punjab",
       district: "Ludhiana",
       farmOrBusinessName: "Family Fields",
-      dobIso: "2010-08-10",
       ageYears: 16,
+      isAdultConfirmed: false,
       isMinor: true,
       consentStatus: "parental_verified",
       guardianName: "Suresh Kumar",
       guardianContact: "suresh@example.com",
-      consentPolicyVersion: "DPDP-2025-v1",
+      consentPolicyVersion: "DPDP-2025-v2-18Plus",
       createdAt: ts,
       updatedAt: ts,
     })
@@ -173,13 +232,13 @@ test("18+ Age Gate & Account Erasure: 18+ adults allowed, <18 and guardian flows
       .set({
         userId: MINOR_UID,
         subjectType: "minor_with_parental_consent",
-        dobIso: "2010-08-10",
         ageYearsAtConsent: 16,
+        isAdultConfirmed: false,
         guardianName: "Suresh Kumar",
         guardianContact: "suresh@example.com",
         verificationMethod: "parental_otp_declaration",
         consentScope: "account_onboarding_and_marketplace",
-        policyVersion: "DPDP-2025-v1",
+        policyVersion: "DPDP-2025-v2-18Plus",
         status: "active",
         createdAt: ts,
         updatedAt: ts,
@@ -285,7 +344,7 @@ test("Grievance tickets: owner isolation and validation", async () => {
         subject: "Data export clarification",
         description: "Need clarification on how consent logs are exported.",
         status: "submitted",
-        slaTarget: "Ack 24h / Resolve 15d",
+        slaTarget: "Manual review",
         createdAt: ts,
         updatedAt: ts,
       })
@@ -300,6 +359,10 @@ test("Crop Listings: farmer create/update/delete, active marketplace query, unfi
   const farmerDb = testEnv.authenticatedContext(FARMER_UID).firestore();
   const buyerDb = testEnv.authenticatedContext(BUYER_UID).firestore();
   const ts = validTimestamp();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await seedUserRole(ctx, FARMER_UID, "farmer");
+    await seedUserRole(ctx, BUYER_UID, "buyer");
+  });
 
   await assertSucceeds(
     farmerDb.collection("listings").doc("listing_wheat_1").set({
@@ -370,6 +433,9 @@ test("Orders: listing validation, no self-buy, atomic stock reduction on accept,
   const ts = validTimestamp();
 
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await seedUserRole(ctx, FARMER_UID, "farmer");
+    await seedUserRole(ctx, BUYER_UID, "buyer");
+    await seedUserRole(ctx, OTHER_UID, "buyer");
     await ctx.firestore().collection("listings").doc("listing_wheat_1").set({
       farmerId: FARMER_UID,
       farmerName: "Ramesh Patel",
@@ -568,9 +634,11 @@ test("Orders: listing validation, no self-buy, atomic stock reduction on accept,
     })
   );
 
-  // 8. Valid order request create (order_1: 400 kg, order_excess: 700 kg while stock=1000)
+  // 8. Valid order request create (order_1 by BUYER_UID: 400 kg, order_excess by OTHER_UID: 700 kg while stock=1000)
+  const order1Id = `${BUYER_UID}_listing_wheat_1`;
+  const orderExcessId = `${OTHER_UID}_listing_wheat_1`;
   await assertSucceeds(
-    buyerDb.collection("orders").doc("order_1").set({
+    buyerDb.collection("orders").doc(order1Id).set({
       buyerId: BUYER_UID,
       buyerName: "Anita Deshmukh",
       farmerId: FARMER_UID,
@@ -588,12 +656,12 @@ test("Orders: listing validation, no self-buy, atomic stock reduction on accept,
     })
   );
   await assertSucceeds(
-    buyerDb.collection("orders").doc("order_excess").set({
-      buyerId: BUYER_UID,
-      buyerName: "Anita Deshmukh",
+    otherDb.collection("orders").doc(orderExcessId).set({
+      buyerId: OTHER_UID,
+      buyerName: "Vikram Trader",
       farmerId: FARMER_UID,
       farmerName: "Ramesh Patel",
-      participantIds: [BUYER_UID, FARMER_UID],
+      participantIds: [OTHER_UID, FARMER_UID],
       listingId: "listing_wheat_1",
       cropName: "Sharbati Wheat",
       quantityKg: 700,
@@ -609,17 +677,19 @@ test("Orders: listing validation, no self-buy, atomic stock reduction on accept,
   await assertSucceeds(
     farmerDb.collection("orders").where("participantIds", "array-contains", FARMER_UID).get()
   );
-  await assertFails(otherDb.collection("orders").doc("order_1").get());
+  await assertFails(
+    testEnv.authenticatedContext("stranger_99").firestore().collection("orders").doc(order1Id).get()
+  );
 
   // Buyer CANNOT accept their own request; Buyer CANNOT confirm delivery while still 'requested'
   await assertFails(
-    buyerDb.collection("orders").doc("order_1").update({
+    buyerDb.collection("orders").doc(order1Id).update({
       orderStatus: "accepted",
       updatedAt: new Date(Date.now() - 400),
     })
   );
   await assertFails(
-    buyerDb.collection("orders").doc("order_1").update({
+    buyerDb.collection("orders").doc(order1Id).update({
       orderStatus: "delivered",
       updatedAt: new Date(Date.now() - 400),
     })
@@ -627,7 +697,7 @@ test("Orders: listing validation, no self-buy, atomic stock reduction on accept,
 
   // Farmer CANNOT accept WITHOUT reducing listing stock atomically in the same batch/transaction
   await assertFails(
-    farmerDb.collection("orders").doc("order_1").update({
+    farmerDb.collection("orders").doc(order1Id).update({
       orderStatus: "accepted",
       updatedAt: new Date(Date.now() - 380),
     })
@@ -639,7 +709,7 @@ test("Orders: listing validation, no self-buy, atomic stock reduction on accept,
     availableKg: 900,
     updatedAt: new Date(Date.now() - 370),
   });
-  wrongBatch.update(farmerDb.collection("orders").doc("order_1"), {
+  wrongBatch.update(farmerDb.collection("orders").doc(order1Id), {
     orderStatus: "accepted",
     updatedAt: new Date(Date.now() - 370),
   });
@@ -652,7 +722,7 @@ test("Orders: listing validation, no self-buy, atomic stock reduction on accept,
     status: "active",
     updatedAt: new Date(Date.now() - 350),
   });
-  acceptBatch.update(farmerDb.collection("orders").doc("order_1"), {
+  acceptBatch.update(farmerDb.collection("orders").doc(order1Id), {
     orderStatus: "accepted",
     updatedAt: new Date(Date.now() - 350),
   });
@@ -669,14 +739,14 @@ test("Orders: listing validation, no self-buy, atomic stock reduction on accept,
     status: "sold_out",
     updatedAt: new Date(Date.now() - 330),
   });
-  lowStockAcceptBatch.update(farmerDb.collection("orders").doc("order_excess"), {
+  lowStockAcceptBatch.update(farmerDb.collection("orders").doc(orderExcessId), {
     orderStatus: "accepted",
     updatedAt: new Date(Date.now() - 330),
   });
   await assertFails(lowStockAcceptBatch.commit());
 
   await assertSucceeds(
-    farmerDb.collection("orders").doc("order_excess").update({
+    farmerDb.collection("orders").doc(orderExcessId).update({
       orderStatus: "rejected",
       updatedAt: new Date(Date.now() - 325),
     })
@@ -684,13 +754,13 @@ test("Orders: listing validation, no self-buy, atomic stock reduction on accept,
 
   // Farmer CANNOT mark delivered; Buyer CANNOT mark delivered while only 'accepted'
   await assertFails(
-    farmerDb.collection("orders").doc("order_1").update({
+    farmerDb.collection("orders").doc(order1Id).update({
       orderStatus: "delivered",
       updatedAt: new Date(Date.now() - 320),
     })
   );
   await assertFails(
-    buyerDb.collection("orders").doc("order_1").update({
+    buyerDb.collection("orders").doc(order1Id).update({
       orderStatus: "delivered",
       updatedAt: new Date(Date.now() - 310),
     })
@@ -698,38 +768,44 @@ test("Orders: listing validation, no self-buy, atomic stock reduction on accept,
 
   // Farmer marks order_1 dispatched -> buyer can no longer cancel, buyer confirms delivery
   await assertSucceeds(
-    farmerDb.collection("orders").doc("order_1").update({
+    farmerDb.collection("orders").doc(order1Id).update({
       orderStatus: "dispatched",
       updatedAt: new Date(Date.now() - 300),
     })
   );
   await assertFails(
-    buyerDb.collection("orders").doc("order_1").update({
+    buyerDb.collection("orders").doc(order1Id).update({
       orderStatus: "cancelled",
       updatedAt: new Date(Date.now() - 250),
     })
   );
   await assertSucceeds(
-    buyerDb.collection("orders").doc("order_1").update({
+    buyerDb.collection("orders").doc(order1Id).update({
       orderStatus: "delivered",
       updatedAt: new Date(Date.now() - 200),
     })
   );
   await assertFails(
-    buyerDb.collection("orders").doc("order_1").update({
+    buyerDb.collection("orders").doc(order1Id).update({
       orderStatus: "cancelled",
       updatedAt: new Date(Date.now() - 100),
     })
   );
 
   // Order consuming remaining 600 kg sets listing to sold_out when accepted
+  const selloutBuyerUid = "buyer_sellout_05";
+  const selloutOrderId = `${selloutBuyerUid}_listing_wheat_1`;
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await seedUserRole(ctx, selloutBuyerUid, "buyer");
+  });
+  const selloutBuyerDb = testEnv.authenticatedContext(selloutBuyerUid).firestore();
   await assertSucceeds(
-    buyerDb.collection("orders").doc("order_sellout").set({
-      buyerId: BUYER_UID,
-      buyerName: "Anita Deshmukh",
+    selloutBuyerDb.collection("orders").doc(selloutOrderId).set({
+      buyerId: selloutBuyerUid,
+      buyerName: "Kiran Traders",
       farmerId: FARMER_UID,
       farmerName: "Ramesh Patel",
-      participantIds: [BUYER_UID, FARMER_UID],
+      participantIds: [selloutBuyerUid, FARMER_UID],
       listingId: "listing_wheat_1",
       cropName: "Sharbati Wheat",
       quantityKg: 600,
@@ -747,15 +823,15 @@ test("Orders: listing validation, no self-buy, atomic stock reduction on accept,
     status: "sold_out",
     updatedAt: new Date(Date.now() - 90),
   });
-  selloutBatch.update(farmerDb.collection("orders").doc("order_sellout"), {
+  selloutBatch.update(farmerDb.collection("orders").doc(selloutOrderId), {
     orderStatus: "accepted",
     updatedAt: new Date(Date.now() - 90),
   });
   await assertSucceeds(selloutBatch.commit());
 
   // Orders cannot be deleted directly by client (counterparty history preserved)
-  await assertFails(buyerDb.collection("orders").doc("order_1").delete());
-  await assertFails(farmerDb.collection("orders").doc("order_1").delete());
+  await assertFails(buyerDb.collection("orders").doc(order1Id).delete());
+  await assertFails(farmerDb.collection("orders").doc(order1Id).delete());
 });
 
 test("Order Cancellation Stock Restoration: accepted restores exact qty once (sold_out -> active), requested keeps stock unchanged, deleted listing handled", async () => {
@@ -1294,9 +1370,9 @@ test("Phase 4 Privacy & Photos: opt-in farmerPhone on accepted orders only, list
       farmOrBusinessName: "Green Valley Farm",
       allowBuyerCalls: true,
       phoneNumber: "",
-      dobIso: "1988-05-14",
       ageYears: 38,
-      consentStatus: "verified_adult",
+      isAdultConfirmed: true,
+      consentStatus: "self_declared_adult",
       consentPolicyVersion: "DPDP-2025-v2-18Plus",
       createdAt: ts,
       updatedAt: ts,
@@ -1313,9 +1389,9 @@ test("Phase 4 Privacy & Photos: opt-in farmerPhone on accepted orders only, list
       farmOrBusinessName: "Green Valley Farm",
       allowBuyerCalls: true,
       phoneNumber: "123",
-      dobIso: "1988-05-14",
       ageYears: 38,
-      consentStatus: "verified_adult",
+      isAdultConfirmed: true,
+      consentStatus: "self_declared_adult",
       consentPolicyVersion: "DPDP-2025-v2-18Plus",
       createdAt: ts,
       updatedAt: ts,
@@ -1332,9 +1408,9 @@ test("Phase 4 Privacy & Photos: opt-in farmerPhone on accepted orders only, list
       farmOrBusinessName: "Green Valley Farm",
       allowBuyerCalls: true,
       phoneNumber: "+919876543210",
-      dobIso: "1988-05-14",
       ageYears: 38,
-      consentStatus: "verified_adult",
+      isAdultConfirmed: true,
+      consentStatus: "self_declared_adult",
       consentPolicyVersion: "DPDP-2025-v2-18Plus",
       createdAt: ts,
       updatedAt: ts,
@@ -1415,10 +1491,38 @@ test("Phase 4 Privacy & Photos: opt-in farmerPhone on accepted orders only, list
     })
   );
 
-  // 3. Order farmerPhone lifecycle
+  // 3. Order farmerPhone lifecycle (seed buyer role + second listing for cancel test)
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await seedUserRole(ctx, BUYER_UID, "buyer");
+  });
+  await assertSucceeds(
+    farmerDb.collection("listings").doc("listing_photo_cancel").set({
+      farmerId: FARMER_UID,
+      farmerName: "Ramesh Patel",
+      cropName: "Tomato",
+      category: "Vegetables",
+      variety: "Desi",
+      stateRegion: "Madhya Pradesh",
+      district: "Sehore",
+      mandiHub: "Sehore APMC Mandi",
+      pricePerKg: 25.0,
+      availableKg: 500,
+      minOrderKg: 10,
+      qualityGrade: "Grade A",
+      harvestWindow: "Ready Now",
+      organic: false,
+      status: "active",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  const phoneOkOrderId = `${BUYER_UID}_listing_photo_ok`;
+  const phoneCancelOrderId = `${BUYER_UID}_listing_photo_cancel`;
+
   // Disallowed on order create
   await assertFails(
-    buyerDb.collection("orders").doc("order_phone_create").set({
+    buyerDb.collection("orders").doc(phoneOkOrderId).set({
       buyerId: BUYER_UID,
       buyerName: "Anita Deshmukh",
       farmerId: FARMER_UID,
@@ -1438,7 +1542,7 @@ test("Phase 4 Privacy & Photos: opt-in farmerPhone on accepted orders only, list
   );
 
   await assertSucceeds(
-    buyerDb.collection("orders").doc("order_phone_ok").set({
+    buyerDb.collection("orders").doc(phoneOkOrderId).set({
       buyerId: BUYER_UID,
       buyerName: "Anita Deshmukh",
       farmerId: FARMER_UID,
@@ -1457,13 +1561,13 @@ test("Phase 4 Privacy & Photos: opt-in farmerPhone on accepted orders only, list
   );
 
   await assertSucceeds(
-    buyerDb.collection("orders").doc("order_phone_cancel").set({
+    buyerDb.collection("orders").doc(phoneCancelOrderId).set({
       buyerId: BUYER_UID,
       buyerName: "Anita Deshmukh",
       farmerId: FARMER_UID,
       farmerName: "Ramesh Patel",
       participantIds: [BUYER_UID, FARMER_UID],
-      listingId: "listing_photo_ok",
+      listingId: "listing_photo_cancel",
       cropName: "Tomato",
       quantityKg: 50,
       pricePerKg: 25.0,
@@ -1482,7 +1586,7 @@ test("Phase 4 Privacy & Photos: opt-in farmerPhone on accepted orders only, list
     status: "active",
     updatedAt: new Date(Date.now() - 400),
   });
-  acceptWithPhone.update(farmerDb.collection("orders").doc("order_phone_ok"), {
+  acceptWithPhone.update(farmerDb.collection("orders").doc(phoneOkOrderId), {
     orderStatus: "accepted",
     farmerPhone: "+919876543210",
     updatedAt: new Date(Date.now() - 400),
@@ -1490,12 +1594,12 @@ test("Phase 4 Privacy & Photos: opt-in farmerPhone on accepted orders only, list
   await assertSucceeds(acceptWithPhone.commit());
 
   const acceptCancelOrder = farmerDb.batch();
-  acceptCancelOrder.update(farmerDb.collection("listings").doc("listing_photo_ok"), {
-    availableKg: 400,
+  acceptCancelOrder.update(farmerDb.collection("listings").doc("listing_photo_cancel"), {
+    availableKg: 450,
     status: "active",
     updatedAt: new Date(Date.now() - 390),
   });
-  acceptCancelOrder.update(farmerDb.collection("orders").doc("order_phone_cancel"), {
+  acceptCancelOrder.update(farmerDb.collection("orders").doc(phoneCancelOrderId), {
     orderStatus: "accepted",
     farmerPhone: "+919876543210",
     updatedAt: new Date(Date.now() - 390),
@@ -1504,14 +1608,14 @@ test("Phase 4 Privacy & Photos: opt-in farmerPhone on accepted orders only, list
 
   // Farmer preserves phone on accepted -> dispatched; cannot tamper phone
   await assertFails(
-    farmerDb.collection("orders").doc("order_phone_ok").update({
+    farmerDb.collection("orders").doc(phoneOkOrderId).update({
       orderStatus: "dispatched",
       farmerPhone: "+919999999999",
       updatedAt: new Date(Date.now() - 350),
     })
   );
   await assertSucceeds(
-    farmerDb.collection("orders").doc("order_phone_ok").update({
+    farmerDb.collection("orders").doc(phoneOkOrderId).update({
       orderStatus: "dispatched",
       updatedAt: new Date(Date.now() - 340),
     })
@@ -1519,7 +1623,7 @@ test("Phase 4 Privacy & Photos: opt-in farmerPhone on accepted orders only, list
 
   // Buyer confirming delivery WITHOUT clearing non-empty farmerPhone fails
   await assertFails(
-    buyerDb.collection("orders").doc("order_phone_ok").update({
+    buyerDb.collection("orders").doc(phoneOkOrderId).update({
       orderStatus: "delivered",
       updatedAt: new Date(Date.now() - 320),
     })
@@ -1527,7 +1631,7 @@ test("Phase 4 Privacy & Photos: opt-in farmerPhone on accepted orders only, list
 
   // Buyer confirming delivery while clearing farmerPhone to "" succeeds
   await assertSucceeds(
-    buyerDb.collection("orders").doc("order_phone_ok").update({
+    buyerDb.collection("orders").doc(phoneOkOrderId).update({
       orderStatus: "delivered",
       farmerPhone: "",
       updatedAt: new Date(Date.now() - 310),
@@ -1536,26 +1640,26 @@ test("Phase 4 Privacy & Photos: opt-in farmerPhone on accepted orders only, list
 
   // Buyer cancelling accepted order restores stock and clears farmerPhone to ""
   const cancelWithoutClearingPhone = buyerDb.batch();
-  cancelWithoutClearingPhone.update(buyerDb.collection("listings").doc("listing_photo_ok"), {
-    availableKg: 450,
+  cancelWithoutClearingPhone.update(buyerDb.collection("listings").doc("listing_photo_cancel"), {
+    availableKg: 500,
     status: "active",
-    lastStockOrderId: "order_phone_cancel",
+    lastStockOrderId: phoneCancelOrderId,
     updatedAt: new Date(Date.now() - 290),
   });
-  cancelWithoutClearingPhone.update(buyerDb.collection("orders").doc("order_phone_cancel"), {
+  cancelWithoutClearingPhone.update(buyerDb.collection("orders").doc(phoneCancelOrderId), {
     orderStatus: "cancelled",
     updatedAt: new Date(Date.now() - 290),
   });
   await assertFails(cancelWithoutClearingPhone.commit());
 
   const cancelAndClearPhone = buyerDb.batch();
-  cancelAndClearPhone.update(buyerDb.collection("listings").doc("listing_photo_ok"), {
-    availableKg: 450,
+  cancelAndClearPhone.update(buyerDb.collection("listings").doc("listing_photo_cancel"), {
+    availableKg: 500,
     status: "active",
-    lastStockOrderId: "order_phone_cancel",
+    lastStockOrderId: phoneCancelOrderId,
     updatedAt: new Date(Date.now() - 280),
   });
-  cancelAndClearPhone.update(buyerDb.collection("orders").doc("order_phone_cancel"), {
+  cancelAndClearPhone.update(buyerDb.collection("orders").doc(phoneCancelOrderId), {
     orderStatus: "cancelled",
     farmerPhone: "",
     updatedAt: new Date(Date.now() - 280),
@@ -1563,3 +1667,543 @@ test("Phase 4 Privacy & Photos: opt-in farmerPhone on accepted orders only, list
   await assertSucceeds(cancelAndClearPhone.commit());
 });
 
+test("Stage 1 Trust & Safety: post-delivery 1-5 star ratings (once per order), atomic farmer stats, and abuse blocks", async () => {
+  const farmerDb = testEnv.authenticatedContext(FARMER_UID).firestore();
+  const buyerDb = testEnv.authenticatedContext(BUYER_UID).firestore();
+  const otherDb = testEnv.authenticatedContext(OTHER_UID).firestore();
+  const ts = validTimestamp();
+
+  const makeOrder = (buyerId, status) => ({
+    buyerId,
+    buyerName: "Test Buyer",
+    farmerId: FARMER_UID,
+    farmerName: "Ramesh Patel",
+    participantIds: [buyerId, FARMER_UID],
+    listingId: "listing_rate_1",
+    cropName: "Sharbati Wheat",
+    quantityKg: 100,
+    pricePerKg: 30.0,
+    totalAmount: 3000.0,
+    orderStatus: status,
+    deliveryLocation: "Vashi APMC",
+    createdAt: ts,
+    updatedAt: ts,
+  });
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("orders").doc("ord_delivered_1").set(makeOrder(BUYER_UID, "delivered"));
+    await db.collection("orders").doc("ord_delivered_2").set(makeOrder(OTHER_UID, "delivered"));
+    await db.collection("orders").doc("ord_dispatched").set(makeOrder(BUYER_UID, "dispatched"));
+    await db.collection("orders").doc("ord_accepted").set(makeOrder(BUYER_UID, "accepted"));
+  });
+
+  // 1. Rating non-delivered order MUST FAIL (even atomically)
+  for (const ordId of ["ord_dispatched", "ord_accepted"]) {
+    const b = buyerDb.batch();
+    b.set(buyerDb.collection("ratings").doc(ordId), {
+      orderId: ordId,
+      listingId: "listing_rate_1",
+      farmerId: FARMER_UID,
+      buyerId: BUYER_UID,
+      stars: 5,
+      comment: "Early",
+      createdAt: ts,
+    });
+    b.update(buyerDb.collection("orders").doc(ordId), {
+      buyerRating: 5,
+      updatedAt: new Date(Date.now() - 400),
+    });
+    b.set(buyerDb.collection("farmer_rating_stats").doc(FARMER_UID), {
+      farmerId: FARMER_UID,
+      ratingSum: 5,
+      ratingCount: 1,
+      averageRating: 5.0,
+      lastRatingOrderId: ordId,
+      updatedAt: ts,
+    });
+    await assertFails(b.commit());
+  }
+
+  // 2. Outsider/farmer CANNOT rate someone else's delivered order
+  const outsiderBatch = otherDb.batch();
+  outsiderBatch.set(otherDb.collection("ratings").doc("ord_delivered_1"), {
+    orderId: "ord_delivered_1",
+    listingId: "listing_rate_1",
+    farmerId: FARMER_UID,
+    buyerId: OTHER_UID,
+    stars: 1,
+    createdAt: ts,
+  });
+  outsiderBatch.update(otherDb.collection("orders").doc("ord_delivered_1"), {
+    buyerRating: 1,
+    updatedAt: new Date(Date.now() - 390),
+  });
+  outsiderBatch.set(otherDb.collection("farmer_rating_stats").doc(FARMER_UID), {
+    farmerId: FARMER_UID,
+    ratingSum: 1,
+    ratingCount: 1,
+    averageRating: 1.0,
+    lastRatingOrderId: "ord_delivered_1",
+    updatedAt: ts,
+  });
+  await assertFails(outsiderBatch.commit());
+
+  // Farmer CANNOT rate their own delivered order
+  const farmerSelfRate = farmerDb.batch();
+  farmerSelfRate.set(farmerDb.collection("ratings").doc("ord_delivered_1"), {
+    orderId: "ord_delivered_1",
+    listingId: "listing_rate_1",
+    farmerId: FARMER_UID,
+    buyerId: FARMER_UID,
+    stars: 5,
+    createdAt: ts,
+  });
+  farmerSelfRate.update(farmerDb.collection("orders").doc("ord_delivered_1"), {
+    buyerRating: 5,
+    updatedAt: new Date(Date.now() - 390),
+  });
+  await assertFails(farmerSelfRate.commit());
+
+  // 3. Direct spoofing of farmer_rating_stats WITHOUT paired rating MUST FAIL
+  await assertFails(
+    otherDb.collection("farmer_rating_stats").doc(FARMER_UID).set({
+      farmerId: FARMER_UID,
+      ratingSum: 5,
+      ratingCount: 1,
+      averageRating: 5.0,
+      lastRatingOrderId: "ord_delivered_1",
+      updatedAt: ts,
+    })
+  );
+
+  // 4. Out-of-range stars (0 or 6) MUST FAIL
+  for (const badStars of [0, 6]) {
+    const badStarBatch = buyerDb.batch();
+    badStarBatch.set(buyerDb.collection("ratings").doc("ord_delivered_1"), {
+      orderId: "ord_delivered_1",
+      listingId: "listing_rate_1",
+      farmerId: FARMER_UID,
+      buyerId: BUYER_UID,
+      stars: badStars,
+      createdAt: ts,
+    });
+    badStarBatch.update(buyerDb.collection("orders").doc("ord_delivered_1"), {
+      buyerRating: badStars,
+      updatedAt: new Date(Date.now() - 380),
+    });
+    await assertFails(badStarBatch.commit());
+  }
+
+  // 5. Rating without updating order.buyerRating or farmer_rating_stats MUST FAIL
+  await assertFails(
+    buyerDb.collection("ratings").doc("ord_delivered_1").set({
+      orderId: "ord_delivered_1",
+      listingId: "listing_rate_1",
+      farmerId: FARMER_UID,
+      buyerId: BUYER_UID,
+      stars: 5,
+      createdAt: ts,
+    })
+  );
+  await assertFails(
+    buyerDb.collection("orders").doc("ord_delivered_1").update({
+      buyerRating: 5,
+      updatedAt: new Date(Date.now() - 375),
+    })
+  );
+
+  // 6. Valid 1st rating (5 stars) atomically creates rating, sets buyerRating, creates stats (avg = 5.0, count = 1)
+  const firstRate = buyerDb.batch();
+  firstRate.set(buyerDb.collection("ratings").doc("ord_delivered_1"), {
+    orderId: "ord_delivered_1",
+    listingId: "listing_rate_1",
+    farmerId: FARMER_UID,
+    buyerId: BUYER_UID,
+    stars: 5,
+    comment: "Clean grain and timely delivery.",
+    createdAt: ts,
+  });
+  firstRate.update(buyerDb.collection("orders").doc("ord_delivered_1"), {
+    buyerRating: 5,
+    updatedAt: new Date(Date.now() - 350),
+  });
+  firstRate.set(buyerDb.collection("farmer_rating_stats").doc(FARMER_UID), {
+    farmerId: FARMER_UID,
+    ratingSum: 5,
+    ratingCount: 1,
+    averageRating: 5.0,
+    lastRatingOrderId: "ord_delivered_1",
+    updatedAt: ts,
+  });
+  await assertSucceeds(firstRate.commit());
+
+  const statsAfter1 = (await farmerDb.collection("farmer_rating_stats").doc(FARMER_UID).get()).data();
+  assert.equal(statsAfter1.ratingCount, 1);
+  assert.equal(statsAfter1.ratingSum, 5);
+  assert.equal(statsAfter1.averageRating, 5.0);
+
+  // 7. Attempting to rate ord_delivered_1 a SECOND time MUST FAIL
+  const secondRateSameOrder = buyerDb.batch();
+  secondRateSameOrder.set(buyerDb.collection("ratings").doc("ord_delivered_1"), {
+    orderId: "ord_delivered_1",
+    listingId: "listing_rate_1",
+    farmerId: FARMER_UID,
+    buyerId: BUYER_UID,
+    stars: 4,
+    createdAt: ts,
+  });
+  secondRateSameOrder.update(buyerDb.collection("orders").doc("ord_delivered_1"), {
+    buyerRating: 4,
+    updatedAt: new Date(Date.now() - 300),
+  });
+  secondRateSameOrder.update(buyerDb.collection("farmer_rating_stats").doc(FARMER_UID), {
+    ratingSum: 9,
+    ratingCount: 2,
+    averageRating: 4.5,
+    lastRatingOrderId: "ord_delivered_1",
+    updatedAt: ts,
+  });
+  await assertFails(secondRateSameOrder.commit());
+
+  // Attempting to update or delete an existing rating MUST FAIL
+  await assertFails(buyerDb.collection("ratings").doc("ord_delivered_1").update({ stars: 2 }));
+  await assertFails(buyerDb.collection("ratings").doc("ord_delivered_1").delete());
+  await assertFails(farmerDb.collection("farmer_rating_stats").doc(FARMER_UID).delete());
+
+  // 8. Valid 2nd rating (3 stars) by OTHER_UID updates stats atomically (sum=8, count=2, avg=4.0)
+  const secondRate = otherDb.batch();
+  secondRate.set(otherDb.collection("ratings").doc("ord_delivered_2"), {
+    orderId: "ord_delivered_2",
+    listingId: "listing_rate_1",
+    farmerId: FARMER_UID,
+    buyerId: OTHER_UID,
+    stars: 3,
+    comment: "Good overall.",
+    createdAt: ts,
+  });
+  secondRate.update(otherDb.collection("orders").doc("ord_delivered_2"), {
+    buyerRating: 3,
+    updatedAt: new Date(Date.now() - 250),
+  });
+  secondRate.update(otherDb.collection("farmer_rating_stats").doc(FARMER_UID), {
+    ratingSum: 8,
+    ratingCount: 2,
+    averageRating: 4.0,
+    lastRatingOrderId: "ord_delivered_2",
+    updatedAt: ts,
+  });
+  await assertSucceeds(secondRate.commit());
+
+  const statsAfter2 = (await buyerDb.collection("farmer_rating_stats").doc(FARMER_UID).get()).data();
+  assert.equal(statsAfter2.ratingCount, 2);
+  assert.equal(statsAfter2.ratingSum, 8);
+  assert.equal(statsAfter2.averageRating, 4.0);
+});
+
+test("Stage 1 Trust & Safety: reports collection (write-only for users, admin-read-only) & blocked_users isolation", async () => {
+  const farmerDb = testEnv.authenticatedContext(FARMER_UID).firestore();
+  const buyerDb = testEnv.authenticatedContext(BUYER_UID).firestore();
+  const otherDb = testEnv.authenticatedContext(OTHER_UID).firestore();
+  const ts = validTimestamp();
+
+  // --- REPORTS ---
+  // Valid report submission succeeds
+  await assertSucceeds(
+    buyerDb.collection("reports").doc("rep_1").set({
+      reporterId: BUYER_UID,
+      targetType: "listing",
+      targetId: "listing_1",
+      reportedUserId: FARMER_UID,
+      reasonCode: "misleading",
+      details: "Price listed does not match bag quality.",
+      status: "submitted",
+      createdAt: ts,
+    })
+  );
+
+  // Reporter CANNOT read, list, update, or delete reports (admin-only read)
+  await assertFails(buyerDb.collection("reports").doc("rep_1").get());
+  await assertFails(buyerDb.collection("reports").get());
+  await assertFails(buyerDb.collection("reports").where("reporterId", "==", BUYER_UID).get());
+  await assertFails(buyerDb.collection("reports").doc("rep_1").update({ details: "Edited" }));
+  await assertFails(buyerDb.collection("reports").doc("rep_1").delete());
+
+  // Other users CANNOT read or list reports
+  await assertFails(farmerDb.collection("reports").doc("rep_1").get());
+  await assertFails(otherDb.collection("reports").get());
+
+  // Spoofing reporterId or self-reporting MUST FAIL
+  await assertFails(
+    otherDb.collection("reports").doc("rep_spoof").set({
+      reporterId: BUYER_UID,
+      targetType: "listing",
+      targetId: "listing_1",
+      reportedUserId: FARMER_UID,
+      reasonCode: "scam_fraud",
+      status: "submitted",
+      createdAt: ts,
+    })
+  );
+  await assertFails(
+    buyerDb.collection("reports").doc("rep_self").set({
+      reporterId: BUYER_UID,
+      targetType: "user",
+      targetId: BUYER_UID,
+      reportedUserId: BUYER_UID,
+      reasonCode: "other",
+      status: "submitted",
+      createdAt: ts,
+    })
+  );
+
+  // --- BLOCKED USERS ---
+  // Owner can block another user, list own blocked users, and unblock
+  await assertSucceeds(
+    buyerDb.collection("users").doc(BUYER_UID).collection("blocked_users").doc(FARMER_UID).set({
+      blockedUserId: FARMER_UID,
+      blockedUserName: "Ramesh Patel",
+      reason: "Unresponsive to quality check",
+      createdAt: ts,
+    })
+  );
+  const blockedSnap = await assertSucceeds(
+    buyerDb.collection("users").doc(BUYER_UID).collection("blocked_users").get()
+  );
+  assert.equal(blockedSnap.size, 1);
+
+  // Blocking self MUST FAIL
+  await assertFails(
+    buyerDb.collection("users").doc(BUYER_UID).collection("blocked_users").doc(BUYER_UID).set({
+      blockedUserId: BUYER_UID,
+      blockedUserName: "Self",
+      createdAt: ts,
+    })
+  );
+
+  // Another user CANNOT read, create, update, or delete owner's blocked_users
+  await assertFails(farmerDb.collection("users").doc(BUYER_UID).collection("blocked_users").get());
+  await assertFails(
+    otherDb.collection("users").doc(BUYER_UID).collection("blocked_users").doc(FARMER_UID).delete()
+  );
+
+  // Owner can delete block (unblock or account deletion cleanup)
+  await assertSucceeds(
+    buyerDb.collection("users").doc(BUYER_UID).collection("blocked_users").doc(FARMER_UID).delete()
+  );
+});
+
+test("Phase 1 AI Reports: owner create/list/delete with strict schema, cross-user and update denied", async () => {
+  const farmerDb = testEnv.authenticatedContext(FARMER_UID).firestore();
+  const otherDb = testEnv.authenticatedContext(OTHER_UID).firestore();
+  const ts = validTimestamp();
+
+  // Valid reports across chat, disease, and harvest
+  for (const feature of ["chat", "disease", "harvest"]) {
+    await assertSucceeds(
+      farmerDb
+        .collection("users")
+        .doc(FARMER_UID)
+        .collection("ai_reports")
+        .doc(`ai_rep_${feature}`)
+        .set({
+          userId: FARMER_UID,
+          feature,
+          reason: "Mentions pesticide dose or unsafe instruction",
+          timestamp: ts,
+        })
+    );
+  }
+
+  // Invalid feature MUST FAIL
+  await assertFails(
+    farmerDb
+      .collection("users")
+      .doc(FARMER_UID)
+      .collection("ai_reports")
+      .doc("ai_rep_bad_feat")
+      .set({
+        userId: FARMER_UID,
+        feature: "weather",
+        reason: "Incorrect advice",
+        timestamp: ts,
+      })
+  );
+
+  // Extra unexpected field MUST FAIL
+  await assertFails(
+    farmerDb
+      .collection("users")
+      .doc(FARMER_UID)
+      .collection("ai_reports")
+      .doc("ai_rep_extra")
+      .set({
+        userId: FARMER_UID,
+        feature: "chat",
+        reason: "Incorrect advice",
+        timestamp: ts,
+        extra: "not allowed",
+      })
+  );
+
+  // Too-short reason MUST FAIL
+  await assertFails(
+    farmerDb
+      .collection("users")
+      .doc(FARMER_UID)
+      .collection("ai_reports")
+      .doc("ai_rep_short")
+      .set({
+        userId: FARMER_UID,
+        feature: "chat",
+        reason: "no",
+        timestamp: ts,
+      })
+  );
+
+  // Cross-user read/create/delete MUST FAIL
+  await assertFails(otherDb.collection("users").doc(FARMER_UID).collection("ai_reports").get());
+  await assertFails(
+    otherDb
+      .collection("users")
+      .doc(FARMER_UID)
+      .collection("ai_reports")
+      .doc("ai_rep_spoof")
+      .set({
+        userId: FARMER_UID,
+        feature: "chat",
+        reason: "Spoofed report",
+        timestamp: ts,
+      })
+  );
+  await assertFails(
+    otherDb.collection("users").doc(FARMER_UID).collection("ai_reports").doc("ai_rep_chat").delete()
+  );
+
+  // Updates are disallowed
+  await assertFails(
+    farmerDb
+      .collection("users")
+      .doc(FARMER_UID)
+      .collection("ai_reports")
+      .doc("ai_rep_chat")
+      .update({ reason: "Tampered reason" })
+  );
+
+  // Owner can list & delete (account deletion cleanup)
+  const snap = await assertSucceeds(
+    farmerDb.collection("users").doc(FARMER_UID).collection("ai_reports").get()
+  );
+  assert.equal(snap.size, 3);
+  await assertSucceeds(
+    farmerDb.collection("users").doc(FARMER_UID).collection("ai_reports").doc("ai_rep_chat").delete()
+  );
+});
+
+test("Phase 3 Role Enforcement & Order Abuse Limit: role-gated creates, deterministic {buyerId}_{listingId} order ID, duplicate blocked", async () => {
+  const farmerDb = testEnv.authenticatedContext(FARMER_UID).firestore();
+  const buyerDb = testEnv.authenticatedContext(BUYER_UID).firestore();
+  const otherBuyerDb = testEnv.authenticatedContext(OTHER_UID).firestore();
+  const noProfileDb = testEnv.authenticatedContext("no_profile_user").firestore();
+  const ts = validTimestamp();
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await seedUserRole(ctx, FARMER_UID, "farmer");
+    await seedUserRole(ctx, BUYER_UID, "buyer");
+    await seedUserRole(ctx, OTHER_UID, "buyer");
+  });
+
+  const listingPayload = (ownerUid) => ({
+    farmerId: ownerUid,
+    farmerName: "Ramesh Patel",
+    cropName: "Turmeric",
+    category: "Spices",
+    variety: "Salem",
+    stateRegion: "Madhya Pradesh",
+    district: "Sehore",
+    mandiHub: "Sehore APMC Mandi",
+    pricePerKg: 120.0,
+    availableKg: 500,
+    minOrderKg: 20,
+    qualityGrade: "Grade A",
+    harvestWindow: "Ready Now",
+    organic: true,
+    status: "active",
+    createdAt: ts,
+    updatedAt: ts,
+  });
+
+  const demandPayload = (ownerUid) => ({
+    buyerId: ownerUid,
+    buyerName: "Anita Deshmukh",
+    businessName: "Fresh Traders",
+    cropName: "Turmeric",
+    category: "Spices",
+    requiredKg: 100,
+    targetPricePerKg: 115.0,
+    stateRegion: "Madhya Pradesh",
+    mandiHub: "Indore APMC",
+    status: "open",
+    createdAt: ts,
+    updatedAt: ts,
+  });
+
+  // Role enforcement: listings require 'farmer'
+  await assertFails(buyerDb.collection("listings").doc("l_by_buyer").set(listingPayload(BUYER_UID)));
+  await assertFails(noProfileDb.collection("listings").doc("l_no_prof").set(listingPayload("no_profile_user")));
+  await assertSucceeds(farmerDb.collection("listings").doc("l_by_farmer").set(listingPayload(FARMER_UID)));
+
+  // Role enforcement: buyer_demands require 'buyer'
+  await assertFails(farmerDb.collection("buyer_demands").doc("d_by_farmer").set(demandPayload(FARMER_UID)));
+  await assertFails(noProfileDb.collection("buyer_demands").doc("d_no_prof").set(demandPayload("no_profile_user")));
+  await assertSucceeds(buyerDb.collection("buyer_demands").doc("d_by_buyer").set(demandPayload(BUYER_UID)));
+
+  const orderPayload = (buyerUid, buyerName) => ({
+    buyerId: buyerUid,
+    buyerName,
+    farmerId: FARMER_UID,
+    farmerName: "Ramesh Patel",
+    participantIds: [buyerUid, FARMER_UID],
+    listingId: "l_by_farmer",
+    cropName: "Turmeric",
+    quantityKg: 50,
+    pricePerKg: 120.0,
+    totalAmount: 6000.0,
+    orderStatus: "requested",
+    deliveryLocation: "Indore APMC",
+    createdAt: ts,
+    updatedAt: ts,
+  });
+
+  // Role enforcement: farmer cannot create orders
+  await assertFails(
+    farmerDb.collection("orders").doc(`${FARMER_UID}_l_by_farmer`).set(orderPayload(FARMER_UID, "Ramesh"))
+  );
+
+  // Non-deterministic order ID denied
+  await assertFails(
+    buyerDb.collection("orders").doc("random_order_id_123").set(orderPayload(BUYER_UID, "Anita Deshmukh"))
+  );
+
+  // First deterministic order succeeds
+  const detId = `${BUYER_UID}_l_by_farmer`;
+  await assertSucceeds(
+    buyerDb.collection("orders").doc(detId).set(orderPayload(BUYER_UID, "Anita Deshmukh"))
+  );
+
+  // Duplicate order by same buyer for same listing denied
+  await assertFails(
+    buyerDb.collection("orders").doc(detId).set({
+      ...orderPayload(BUYER_UID, "Anita Deshmukh"),
+      quantityKg: 60,
+      totalAmount: 7200.0,
+      createdAt: new Date(Date.now() - 500),
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Different buyer CAN create their own deterministic order for the same listing
+  await assertSucceeds(
+    otherBuyerDb.collection("orders").doc(`${OTHER_UID}_l_by_farmer`).set(orderPayload(OTHER_UID, "Vikram"))
+  );
+});

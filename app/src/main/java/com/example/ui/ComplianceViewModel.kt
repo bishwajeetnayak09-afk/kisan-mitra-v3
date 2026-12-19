@@ -5,7 +5,6 @@ import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.compliance.ConsentPreferencesStore
 import com.example.data.AccountDeletionStage
 import com.example.data.ComplianceRepository
 import com.example.model.ConsentProofRecord
@@ -89,16 +88,6 @@ class ComplianceViewModel(
         _deletionState.value = AccountDeletionUiState.Idle
     }
 
-    fun recordTrackingChoice(
-        analyticsEnabled: Boolean,
-        sessionDiagnosticsEnabled: Boolean,
-        scopeLabel: String
-    ) {
-        viewModelScope.launch {
-            repository.recordTrackingConsentProof(analyticsEnabled, sessionDiagnosticsEnabled, scopeLabel)
-        }
-    }
-
     fun submitGrievance(
         category: String,
         subject: String,
@@ -111,7 +100,7 @@ class ComplianceViewModel(
             val res = repository.submitGrievanceTicket(category, subject, description)
             _isBusy.value = false
             res.onSuccess {
-                onMessage("Grievance registered (Ack SLA: 24 hrs • Resolution SLA: 15 days).")
+                onMessage("Grievance submitted for manual review. You can also email the grievance officer directly.")
                 onSuccess()
             }.onFailure {
                 onMessage(it.localizedMessage ?: "Failed to submit grievance.")
@@ -133,7 +122,6 @@ class ComplianceViewModel(
     }
 
     fun executeAccountDeletion(
-        consentStore: ConsentPreferencesStore,
         credentialManager: CredentialManager,
         onDeletedComplete: () -> Unit = {}
     ) {
@@ -143,7 +131,6 @@ class ComplianceViewModel(
             val stage = repository.eraseAllUserDataDetailed()
             handleDeletionStageResult(
                 stage = stage,
-                consentStore = consentStore,
                 credentialManager = credentialManager,
                 onDeletedComplete = onDeletedComplete
             )
@@ -152,7 +139,6 @@ class ComplianceViewModel(
     }
 
     fun retryAuthAccountDeletionOnly(
-        consentStore: ConsentPreferencesStore,
         credentialManager: CredentialManager,
         onDeletedComplete: () -> Unit = {}
     ) {
@@ -162,7 +148,6 @@ class ComplianceViewModel(
             val stage = repository.deleteFirebaseAuthAccount()
             handleDeletionStageResult(
                 stage = stage,
-                consentStore = consentStore,
                 credentialManager = credentialManager,
                 onDeletedComplete = onDeletedComplete
             )
@@ -172,14 +157,12 @@ class ComplianceViewModel(
 
     private suspend fun handleDeletionStageResult(
         stage: AccountDeletionStage,
-        consentStore: ConsentPreferencesStore,
         credentialManager: CredentialManager,
         onDeletedComplete: () -> Unit
     ) {
         when (stage) {
             is AccountDeletionStage.Success -> {
                 withContext(NonCancellable) {
-                    consentStore.resetForAccountDeletion()
                     try {
                         credentialManager.clearCredentialState(ClearCredentialStateRequest())
                     } catch (e: Exception) {
@@ -197,7 +180,6 @@ class ComplianceViewModel(
                 )
             }
             is AccountDeletionStage.AuthFailureAfterFirestoreCleanup -> {
-                consentStore.resetForAccountDeletion()
                 _deletionState.value = AccountDeletionUiState.AuthFailureAfterFirestoreCleanup(
                     requiresReauth = stage.requiresReauth,
                     errorMessage = stage.errorMessage

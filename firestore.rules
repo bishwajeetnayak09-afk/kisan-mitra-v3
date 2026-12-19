@@ -41,6 +41,11 @@ service cloud.firestore {
       return phone is string && phone.matches('^\\+?[0-9]{10,15}$');
     }
 
+    function hasProfileRole(expectedRole) {
+      let profilePath = /databases/$(database)/documents/users/$(request.auth.uid);
+      return exists(profilePath) && get(profilePath).data.role == expectedRole;
+    }
+
     // --- ENTITY VALIDATION HELPERS ---
 
     function isValidUserProfileBase(data) {
@@ -59,20 +64,22 @@ service cloud.firestore {
     }
 
     function isValidAdultAgeProfile(data) {
-      return isValidDobString(data.dobIso) &&
+      return !('dobIso' in data) &&
              data.ageYears is int && data.ageYears >= 18 && data.ageYears <= 120 &&
+             data.isAdultConfirmed == true &&
              !('isMinor' in data) &&
              !('guardianName' in data) &&
              !('guardianContact' in data) &&
-             data.consentStatus == 'verified_adult' &&
+             data.consentStatus == 'self_declared_adult' &&
              data.consentPolicyVersion is string && data.consentPolicyVersion.size() >= 3 && data.consentPolicyVersion.size() <= 40;
     }
 
     function isValidConsentRecord(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
-             data.subjectType in ['adult', 'tracking_preference'] &&
-             data.dobIso is string && data.dobIso.size() >= 4 && data.dobIso.size() <= 32 &&
+             data.subjectType == 'adult' &&
+             !('dobIso' in data) &&
              data.ageYearsAtConsent is int && data.ageYearsAtConsent >= 18 && data.ageYearsAtConsent <= 120 &&
+             data.isAdultConfirmed == true &&
              !('guardianName' in data) &&
              !('guardianContact' in data) &&
              data.verificationMethod is string && data.verificationMethod.size() >= 3 && data.verificationMethod.size() <= 60 &&
@@ -167,6 +174,7 @@ service cloud.firestore {
                 data.orderStatus in ['rejected', 'delivered', 'cancelled'])
              ) &&
              (!('farmerPhone' in data) || (data.farmerPhone is string && (data.farmerPhone == '' || (isValidPhone(data.farmerPhone) && data.orderStatus in ['accepted', 'dispatched'])))) &&
+             (!('buyerRating' in data) || (data.buyerRating is int && data.buyerRating >= 1 && data.buyerRating <= 5 && data.orderStatus == 'delivered')) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -240,6 +248,18 @@ service cloud.firestore {
              buyerOrderCancelListingRestoresOrder(listingId, orderPath);
     }
 
+    function orderImmutableFieldsMatch(existingData, incomingData) {
+      return incomingData.buyerId == existingData.buyerId &&
+             incomingData.farmerId == existingData.farmerId &&
+             incomingData.participantIds == existingData.participantIds &&
+             incomingData.listingId == existingData.listingId &&
+             incomingData.cropName == existingData.cropName &&
+             incomingData.quantityKg == existingData.quantityKg &&
+             incomingData.pricePerKg == existingData.pricePerKg &&
+             incomingData.totalAmount == existingData.totalAmount &&
+             incomingData.createdAt == existingData.createdAt;
+    }
+
     function canUpdateOrder(existingData, incomingData, orderId) {
       let isBuyer = request.auth.uid == existingData.buyerId;
       let isFarmer = request.auth.uid == existingData.farmerId;
@@ -297,6 +317,88 @@ service cloud.firestore {
               orderCancelRestoresListingStock(existingData, orderId));
     }
 
+    function buyerRatingUnchanged(existingData, incomingData) {
+      return (!('buyerRating' in incomingData) && !('buyerRating' in existingData)) ||
+             (('buyerRating' in incomingData) && ('buyerRating' in existingData) && incomingData.buyerRating == existingData.buyerRating);
+    }
+
+    function ratingAfterMatchesOrderUpdate(ratingOrderPath, incomingData) {
+      let afterRating = getAfter(ratingOrderPath).data;
+      return afterRating.stars == incomingData.buyerRating &&
+             afterRating.buyerId == request.auth.uid;
+    }
+
+    function isBuyerOrderRatingUpdate(existingData, incomingData, orderId) {
+      let ratingOrderPath = /databases/$(database)/documents/ratings/$(orderId);
+      return request.auth.uid == existingData.buyerId &&
+             existingData.orderStatus == 'delivered' &&
+             incomingData.orderStatus == 'delivered' &&
+             !('buyerRating' in existingData) &&
+             ('buyerRating' in incomingData) &&
+             incomingData.buyerRating is int &&
+             incomingData.buyerRating >= 1 &&
+             incomingData.buyerRating <= 5 &&
+             incomingData.diff(existingData).affectedKeys().hasOnly(['buyerRating', 'updatedAt']) &&
+             isValidTimestamp(incomingData.updatedAt) &&
+             !exists(ratingOrderPath) &&
+             existsAfter(ratingOrderPath) &&
+             ratingAfterMatchesOrderUpdate(ratingOrderPath, incomingData);
+    }
+
+    function ratingStatsDeltaMatches(statsPath, afterStats, stars) {
+      return (!exists(statsPath) &&
+              afterStats.ratingCount == 1 &&
+              afterStats.ratingSum == stars) ||
+             (exists(statsPath) &&
+              afterStats.ratingCount == get(statsPath).data.ratingCount + 1 &&
+              afterStats.ratingSum == get(statsPath).data.ratingSum + stars);
+    }
+
+    function ratingOrderAndStatsDocsMatch(ratingData, orderId, orderPath, statsPath) {
+      let beforeOrder = get(orderPath).data;
+      let afterOrder = getAfter(orderPath).data;
+      let afterStats = getAfter(statsPath).data;
+      return beforeOrder.buyerId == request.auth.uid &&
+             beforeOrder.farmerId == ratingData.farmerId &&
+             beforeOrder.listingId == ratingData.listingId &&
+             beforeOrder.orderStatus == 'delivered' &&
+             !('buyerRating' in beforeOrder) &&
+             afterOrder.orderStatus == 'delivered' &&
+             afterOrder.buyerRating == ratingData.stars &&
+             afterStats.lastRatingOrderId == orderId &&
+             ratingStatsDeltaMatches(statsPath, afterStats, ratingData.stars);
+    }
+
+    function ratingCreateMatchesOrderAndStats(ratingData, orderId) {
+      let orderPath = /databases/$(database)/documents/orders/$(orderId);
+      let statsPath = /databases/$(database)/documents/farmer_rating_stats/$(ratingData.farmerId);
+      return exists(orderPath) &&
+             existsAfter(orderPath) &&
+             existsAfter(statsPath) &&
+             ratingOrderAndStatsDocsMatch(ratingData, orderId, orderPath, statsPath);
+    }
+
+    function afterRatingMatchesStatsDelta(ratingPath, farmerId, expectedStars) {
+      let afterRating = getAfter(ratingPath).data;
+      return afterRating.farmerId == farmerId &&
+             afterRating.buyerId == request.auth.uid &&
+             afterRating.stars == expectedStars;
+    }
+
+    function statsCreateMatchesPairedRating(farmerId, incomingStats) {
+      let ratingPath = /databases/$(database)/documents/ratings/$(incomingStats.lastRatingOrderId);
+      return !exists(ratingPath) &&
+             existsAfter(ratingPath) &&
+             afterRatingMatchesStatsDelta(ratingPath, farmerId, incomingStats.ratingSum);
+    }
+
+    function statsUpdateMatchesPairedRating(farmerId, existingStats, incomingStats) {
+      let ratingPath = /databases/$(database)/documents/ratings/$(incomingStats.lastRatingOrderId);
+      return !exists(ratingPath) &&
+             existsAfter(ratingPath) &&
+             afterRatingMatchesStatsDelta(ratingPath, farmerId, incomingStats.ratingSum - existingStats.ratingSum);
+    }
+
     // --- COLLECTION RULES ---
 
     match /users/{userId} {
@@ -305,8 +407,8 @@ service cloud.firestore {
       allow create: if isOwner(userId) &&
                        isValidId(userId) &&
                        incoming().userId == request.auth.uid &&
-                       incoming().keys().hasAll(['userId', 'displayName', 'role', 'stateRegion', 'district', 'farmOrBusinessName', 'dobIso', 'ageYears', 'consentStatus', 'consentPolicyVersion', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'displayName', 'role', 'stateRegion', 'district', 'farmOrBusinessName', 'primaryCrops', 'phoneNumber', 'allowBuyerCalls', 'dobIso', 'ageYears', 'consentStatus', 'consentPolicyVersion', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'role', 'stateRegion', 'district', 'farmOrBusinessName', 'ageYears', 'isAdultConfirmed', 'consentStatus', 'consentPolicyVersion', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'role', 'stateRegion', 'district', 'farmOrBusinessName', 'primaryCrops', 'phoneNumber', 'allowBuyerCalls', 'ageYears', 'isAdultConfirmed', 'consentStatus', 'consentPolicyVersion', 'createdAt', 'updatedAt']) &&
                        isValidUserProfileBase(incoming()) &&
                        isValidAdultAgeProfile(incoming());
 
@@ -345,10 +447,14 @@ service cloud.firestore {
         allow create: if isOwner(userId) &&
                          isValidId(recordId) &&
                          incoming().userId == request.auth.uid &&
-                         incoming().keys().hasAll(['userId', 'subjectType', 'dobIso', 'ageYearsAtConsent', 'verificationMethod', 'consentScope', 'policyVersion', 'status', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['userId', 'subjectType', 'dobIso', 'ageYearsAtConsent', 'verificationMethod', 'consentScope', 'policyVersion', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasAll(['userId', 'subjectType', 'ageYearsAtConsent', 'isAdultConfirmed', 'verificationMethod', 'consentScope', 'policyVersion', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'subjectType', 'ageYearsAtConsent', 'isAdultConfirmed', 'verificationMethod', 'consentScope', 'policyVersion', 'status', 'createdAt', 'updatedAt']) &&
                          isValidConsentRecord(incoming());
 
+        // Append-only audit log: updates are strictly forbidden.
+        // Account deletion exception: owner delete is allowed solely so the client-side
+        // DPDP account deletion flow can erase user records. Client-side rules cannot
+        // distinguish account deletion from a standalone delete without a Cloud Function.
         allow update: if false;
         allow delete: if isOwner(userId) && isValidId(recordId);
       }
@@ -367,6 +473,44 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isOwner(userId) && isValidId(ticketId);
       }
+
+      match /blocked_users/{blockedUserId} {
+        allow get, list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(blockedUserId) &&
+                         blockedUserId != userId &&
+                         incoming().keys().hasAll(['blockedUserId', 'blockedUserName', 'createdAt']) &&
+                         incoming().keys().hasOnly(['blockedUserId', 'blockedUserName', 'reason', 'createdAt']) &&
+                         incoming().blockedUserId == blockedUserId &&
+                         incoming().blockedUserName is string &&
+                         incoming().blockedUserName.size() >= 1 &&
+                         incoming().blockedUserName.size() <= 80 &&
+                         (!('reason' in incoming()) || (incoming().reason is string && incoming().reason.size() <= 120)) &&
+                         isValidTimestamp(incoming().createdAt);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(blockedUserId);
+      }
+
+      match /ai_reports/{reportId} {
+        allow get, list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(reportId) &&
+                         incoming().keys().hasAll(['userId', 'feature', 'reason', 'timestamp']) &&
+                         incoming().keys().hasOnly(['userId', 'feature', 'reason', 'timestamp']) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().feature in ['chat', 'disease', 'harvest'] &&
+                         incoming().reason is string &&
+                         incoming().reason.size() >= 3 &&
+                         incoming().reason.size() <= 300 &&
+                         isValidTimestamp(incoming().timestamp);
+
+        allow update: if false;
+        // Owner delete allowed solely for account deletion cleanup.
+        allow delete: if isOwner(userId) && isValidId(reportId);
+      }
     }
 
     match /listings/{listingId} {
@@ -378,6 +522,7 @@ service cloud.firestore {
 
       allow create: if isSignedIn() &&
                        isValidId(listingId) &&
+                       hasProfileRole('farmer') &&
                        incoming().farmerId == request.auth.uid &&
                        incoming().keys().hasAll(['farmerId', 'farmerName', 'cropName', 'category', 'variety', 'stateRegion', 'district', 'mandiHub', 'pricePerKg', 'availableKg', 'minOrderKg', 'qualityGrade', 'harvestWindow', 'organic', 'status', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['farmerId', 'farmerName', 'cropName', 'category', 'variety', 'stateRegion', 'district', 'mandiHub', 'pricePerKg', 'availableKg', 'minOrderKg', 'qualityGrade', 'harvestWindow', 'organic', 'status', 'photoUrl', 'photoStoragePath', 'createdAt', 'updatedAt']) &&
@@ -410,6 +555,7 @@ service cloud.firestore {
 
       allow create: if isSignedIn() &&
                        isValidId(demandId) &&
+                       hasProfileRole('buyer') &&
                        incoming().buyerId == request.auth.uid &&
                        incoming().keys().hasAll(['buyerId', 'buyerName', 'businessName', 'cropName', 'category', 'requiredKg', 'targetPricePerKg', 'stateRegion', 'mandiHub', 'status', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['buyerId', 'buyerName', 'businessName', 'cropName', 'category', 'requiredKg', 'targetPricePerKg', 'stateRegion', 'mandiHub', 'notes', 'status', 'createdAt', 'updatedAt']) &&
@@ -434,7 +580,9 @@ service cloud.firestore {
 
       allow create: if isSignedIn() &&
                        isValidId(orderId) &&
+                       hasProfileRole('buyer') &&
                        incoming().buyerId == request.auth.uid &&
+                       orderId == incoming().buyerId + '_' + incoming().listingId &&
                        incoming().orderStatus == 'requested' &&
                        incoming().deliveryLocation.size() >= 2 &&
                        incoming().buyerName != 'Deleted user' &&
@@ -447,19 +595,100 @@ service cloud.firestore {
 
       allow update: if isSignedIn() &&
                        isValidId(orderId) &&
+                       buyerRatingUnchanged(existing(), incoming()) &&
                        isValidOrderRequest(incoming()) &&
-                       incoming().buyerId == existing().buyerId &&
-                       incoming().farmerId == existing().farmerId &&
-                       incoming().participantIds == existing().participantIds &&
-                       incoming().listingId == existing().listingId &&
-                       incoming().cropName == existing().cropName &&
-                       incoming().quantityKg == existing().quantityKg &&
-                       incoming().pricePerKg == existing().pricePerKg &&
-                       incoming().totalAmount == existing().totalAmount &&
-                       incoming().createdAt == existing().createdAt &&
+                       orderImmutableFieldsMatch(existing(), incoming()) &&
                        canUpdateOrder(existing(), incoming(), orderId);
 
+      allow update: if isSignedIn() &&
+                       isValidId(orderId) &&
+                       existing().orderStatus == 'delivered' &&
+                       !('buyerRating' in existing()) &&
+                       ('buyerRating' in incoming()) &&
+                       isBuyerOrderRatingUpdate(existing(), incoming(), orderId);
+
       allow delete: if false;
+    }
+
+    match /ratings/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId);
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+                       isValidId(orderId) &&
+                       !exists(/databases/$(database)/documents/ratings/$(orderId)) &&
+                       incoming().keys().hasAll(['orderId', 'listingId', 'farmerId', 'buyerId', 'stars', 'createdAt']) &&
+                       incoming().keys().hasOnly(['orderId', 'listingId', 'farmerId', 'buyerId', 'stars', 'comment', 'createdAt']) &&
+                       incoming().orderId == orderId &&
+                       isValidId(incoming().listingId) &&
+                       isValidId(incoming().farmerId) &&
+                       incoming().buyerId == request.auth.uid &&
+                       incoming().buyerId != incoming().farmerId &&
+                       incoming().stars is int &&
+                       incoming().stars >= 1 &&
+                       incoming().stars <= 5 &&
+                       (!('comment' in incoming()) || (incoming().comment is string && incoming().comment.size() <= 300)) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       ratingCreateMatchesOrderAndStats(incoming(), orderId);
+
+      allow update, delete: if false;
+    }
+
+    match /farmer_rating_stats/{farmerId} {
+      allow get: if isSignedIn() && isValidId(farmerId);
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+                       isValidId(farmerId) &&
+                       incoming().keys().hasAll(['farmerId', 'ratingSum', 'ratingCount', 'averageRating', 'lastRatingOrderId', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['farmerId', 'ratingSum', 'ratingCount', 'averageRating', 'lastRatingOrderId', 'updatedAt']) &&
+                       incoming().farmerId == farmerId &&
+                       incoming().ratingCount == 1 &&
+                       incoming().ratingSum is int &&
+                       incoming().ratingSum >= 1 &&
+                       incoming().ratingSum <= 5 &&
+                       incoming().averageRating is number &&
+                       incoming().averageRating >= incoming().ratingSum - 0.02 &&
+                       incoming().averageRating <= incoming().ratingSum + 0.02 &&
+                       isValidId(incoming().lastRatingOrderId) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       statsCreateMatchesPairedRating(farmerId, incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(farmerId) &&
+                       incoming().farmerId == existing().farmerId &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['ratingSum', 'ratingCount', 'averageRating', 'lastRatingOrderId', 'updatedAt']) &&
+                       incoming().ratingCount is int &&
+                       incoming().ratingCount == existing().ratingCount + 1 &&
+                       incoming().ratingSum is int &&
+                       incoming().ratingSum > existing().ratingSum &&
+                       (incoming().ratingSum - existing().ratingSum) <= 5 &&
+                       incoming().averageRating is number &&
+                       incoming().averageRating >= ((incoming().ratingSum * 1.0 / incoming().ratingCount) - 0.02) &&
+                       incoming().averageRating <= ((incoming().ratingSum * 1.0 / incoming().ratingCount) + 0.02) &&
+                       isValidId(incoming().lastRatingOrderId) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       statsUpdateMatchesPairedRating(farmerId, existing(), incoming());
+
+      allow delete: if false;
+    }
+
+    match /reports/{reportId} {
+      allow read, update, delete: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       incoming().keys().hasAll(['reporterId', 'targetType', 'targetId', 'reportedUserId', 'reasonCode', 'status', 'createdAt']) &&
+                       incoming().keys().hasOnly(['reporterId', 'targetType', 'targetId', 'reportedUserId', 'reasonCode', 'details', 'status', 'createdAt']) &&
+                       incoming().reporterId == request.auth.uid &&
+                       incoming().targetType in ['listing', 'demand', 'order', 'user'] &&
+                       isValidId(incoming().targetId) &&
+                       isValidId(incoming().reportedUserId) &&
+                       incoming().reportedUserId != request.auth.uid &&
+                       incoming().reasonCode in ['inappropriate', 'misleading', 'scam_fraud', 'harassment', 'other'] &&
+                       (!('details' in incoming()) || (incoming().details is string && incoming().details.size() <= 500)) &&
+                       incoming().status == 'submitted' &&
+                       isValidTimestamp(incoming().createdAt);
     }
   }
 }

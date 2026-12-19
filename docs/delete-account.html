@@ -74,7 +74,7 @@
       <ol>
         <li>Open <strong>Kisan Mitra</strong> and sign in with your Google account.</li>
         <li>Go to the <strong>Profile</strong> tab.</li>
-        <li>In <em>Privacy, Tracking Consent &amp; DPDP Rights</em>, tap <strong>Manage / Withdraw</strong>.</li>
+        <li>In <em>Privacy &amp; DPDP Rights</em>, tap <strong>Export / Delete My Data</strong>.</li>
         <li>Tap <strong>Delete Account &amp; Personal Data</strong>, then tap <strong>Verify &amp; Delete</strong> and confirm with Google Sign-In.</li>
       </ol>
 
@@ -83,11 +83,11 @@
       <a class="btn" href="mailto:bishwajeetnayak09@gmail.com?subject=Kisan%20Mitra%20Account%20Deletion%20Request&amp;body=Please%20delete%20my%20Kisan%20Mitra%20account%20and%20associated%20Firestore%20data.%0A%0AGoogle%20Account%20Email%3A%20%0AFirebase%20UID%20(if%20known)%3A%20">
         Request Account Deletion via Email
       </a>
-      <p>Or write directly to <a href="mailto:bishwajeetnayak09@gmail.com">bishwajeetnayak09@gmail.com</a>. We verify ownership of the Google account and process manual requests within 15 days (typically within 48 hours).</p>
+      <p>Or write directly to <a href="mailto:bishwajeetnayak09@gmail.com">bishwajeetnayak09@gmail.com</a>. Requests are reviewed manually after verifying ownership of the Google account.</p>
 
       <h2>What Data Is Deleted vs. Anonymized</h2>
       <ul>
-        <li><strong>Permanently Deleted:</strong> Your Firebase Authentication login record, Firestore user profile (<code>users/{uid}</code> including DOB/age verification fields), saved schemes, consent proof records, grievance tickets, your crop listings, and your buyer demands.</li>
+        <li><strong>Permanently Deleted:</strong> Your Firebase Authentication login record, Firestore user profile (<code>users/{uid}</code> including self-declared 18+ age confirmation fields; full date of birth is never stored), saved schemes, consent records, grievance tickets, AI response reports, blocked users list, your crop listings, your uploaded listing photos folder (<code>listing_photos/{uid}/</code>), and your buyer demands.</li>
         <li><strong>Open Orders Closed:</strong> Any <code>requested</code>, <code>accepted</code>, or <code>dispatched</code> orders involving your account are marked <code>cancelled</code> (reserved stock is restored to listings for <code>accepted</code> orders).</li>
         <li><strong>Order History Anonymization:</strong> To avoid breaking transaction history visible to the other party (farmer or buyer), existing order documents replace your name with <code>"Deleted user"</code> and clear any buyer <code>deliveryLocation</code> address you provided.</li>
       </ul>

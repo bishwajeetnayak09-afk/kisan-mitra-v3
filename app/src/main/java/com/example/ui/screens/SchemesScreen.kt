@@ -111,6 +111,9 @@ fun SchemesScreen(
             regionMatch && catMatch && searchMatch && savedMatch
         }
     }
+    val (verifiedSchemes, unverifiedSchemes) = remember(filteredSchemes) {
+        filteredSchemes.partition { it.isSourceVerified }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -281,12 +284,12 @@ fun SchemesScreen(
             item {
                 BotanicalEmptyState(
                     icon = Icons.Filled.AccountBalance,
-                    title = "No Matching Schemes",
-                    subtitle = "Try selecting 'All India' or clearing your category filter to view all central and state farmer benefits."
+                    title = s.phase4.noMatchingSchemesTitle,
+                    subtitle = s.phase4.noMatchingSchemesSubtitle
                 )
             }
         } else {
-            items(filteredSchemes, key = { it.id }) { scheme ->
+            items(verifiedSchemes, key = { it.id }) { scheme ->
                 val isSaved = savedIds.contains(scheme.id)
                 SchemeCard(
                     scheme = scheme,
@@ -295,6 +298,57 @@ fun SchemesScreen(
                     onViewDetails = { detailScheme = scheme },
                     onAskAi = { onAskAiAboutScheme(scheme) }
                 )
+            }
+
+            if (unverifiedSchemes.isNotEmpty()) {
+                item {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 720.dp)
+                            .testTag("unverified_schemes_section_header")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.WarningAmber,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "${s.phase4.unverifiedSchemesSectionTitle} (${unverifiedSchemes.size})",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            }
+                            Text(
+                                text = s.phase4.unverifiedSchemesSectionNote,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                    }
+                }
+                items(unverifiedSchemes, key = { "unverified_${it.id}" }) { scheme ->
+                    val isSaved = savedIds.contains(scheme.id)
+                    SchemeCard(
+                        scheme = scheme,
+                        isSaved = isSaved,
+                        onToggleSave = { onToggleSave(scheme, isSaved) },
+                        onViewDetails = { detailScheme = scheme },
+                        onAskAi = { onAskAiAboutScheme(scheme) }
+                    )
+                }
             }
         }
     }
@@ -327,7 +381,7 @@ fun SchemesScreen(
                         )
                     }
                     Text(scheme.description, style = MaterialTheme.typography.bodyMedium)
-                    Text("Eligibility", style = MaterialTheme.typography.titleSmall)
+                    Text(s.phase4.eligibilityTitle, style = MaterialTheme.typography.titleSmall)
                     scheme.eligibility.forEach { point ->
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Icon(
@@ -339,13 +393,13 @@ fun SchemesScreen(
                             Text(point, style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    Text("Required Documents", style = MaterialTheme.typography.titleSmall)
+                    Text(s.phase4.requiredDocsTitle, style = MaterialTheme.typography.titleSmall)
                     Text(
                         text = scheme.documentsNeeded.joinToString(" • "),
                         style = MaterialTheme.typography.bodySmall
                     )
                     val uriHandler = LocalUriHandler.current
-                    Text("How to Apply", style = MaterialTheme.typography.titleSmall)
+                    Text(s.phase4.howToApplyTitle, style = MaterialTheme.typography.titleSmall)
                     Text(scheme.howToApply, style = MaterialTheme.typography.bodySmall)
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -393,7 +447,7 @@ fun SchemesScreen(
                 }) {
                     Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Ask Kisan AI")
+                    Text(s.phase4.askKisanAiBtn)
                 }
             },
             dismissButton = {
@@ -462,7 +516,7 @@ private fun SchemeCard(
                 ) {
                     Icon(
                         imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
-                        contentDescription = if (isSaved) "Remove bookmark" else "Save scheme",
+                        contentDescription = if (isSaved) LocalStrings.current.phase4.removeBookmarkDesc else LocalStrings.current.phase4.saveSchemeDesc,
                         tint = if (isSaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }

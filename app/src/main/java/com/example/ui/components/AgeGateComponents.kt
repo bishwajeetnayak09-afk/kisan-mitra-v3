@@ -139,7 +139,7 @@ fun AgeGateSection(
                         }
                         showDatePicker = false
                     }
-                ) { Text("Select") }
+                ) { Text(s.phase4.selectLabel) }
             },
             dismissButton = {
                 TextButton(onClick = { showDatePicker = false }) { Text(s.cancel) }

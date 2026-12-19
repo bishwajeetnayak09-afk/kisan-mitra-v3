@@ -202,16 +202,17 @@ object DataBreachCompliance {
 object LegalPolicies {
     const val GRIEVANCE_OFFICER_NAME = "Bishwajeet Nayak (Developer & Grievance Contact)"
     const val GRIEVANCE_EMAIL = "bishwajeetnayak09@gmail.com"
-    const val GRIEVANCE_SLA = "Acknowledgment within 24 hours • Resolution within 15 days (IT Rules 2021 & DPDP Rules 2025)"
+    const val GRIEVANCE_SLA = "Tickets are reviewed manually by the developer. You can also email the grievance officer directly for faster follow-up."
 
     const val DOCS_BASE_URL = "https://bishwajeetnayak09-afk.github.io/kisan-mitra-v3/"
     const val PRIVACY_POLICY_URL = "https://bishwajeetnayak09-afk.github.io/kisan-mitra-v3/privacy-policy.html"
     const val ACCOUNT_DELETION_URL = "https://bishwajeetnayak09-afk.github.io/kisan-mitra-v3/delete-account.html"
 
     val privacyPolicySummary = """
-        • Data Minimization (DPDP Act 2023): Kisan Mitra collects only your Google Sign-In ID/name, verified 18+ DOB eligibility, state/district, farm/business details, crop listings (with optional crop photo uploaded to Firebase Storage), optional farmer call phone number (shared ONLY with a buyer whose order you accept), buyer demands, direct order request records, and user-selected leaf photos/prompts sent to Gemini AI.
-        • 18+ Only Platform: Kisan Mitra is restricted to users aged 18 and above. Users under 18 are blocked from registration and no minor data is collected.
-        • Purpose & Withdrawal: You can view, export, withdraw optional tracking consent, opt out of buyer calls anytime, or permanently erase your account (after Google re-verification) from Profile > Privacy & Data Rights or $ACCOUNT_DELETION_URL.
+        • Data Minimization (DPDP Act 2023): Kisan Mitra collects only your Google Sign-In ID/name, self-declared 18+ age confirmation (age in years only; full date of birth is not stored), state/district, farm/business details, crop listings (with optional crop photo uploaded to Firebase Storage), optional farmer call phone number (shared ONLY with a buyer whose order you accept), buyer demands, direct order request records, AI feedback reports, grievance tickets, and user-selected leaf photos/prompts sent to Gemini AI.
+        • 18+ Only Platform: Kisan Mitra is restricted to users aged 18 and above. Users who enter a date of birth under 18 during onboarding are blocked before a profile is stored, and no minor data is collected.
+        • No Third-Party Analytics or Ads: Kisan Mitra does not bundle any analytics SDK, session replay tool, or advertising tracker.
+        • Access, Export & Deletion: You can view, export your personal data as JSON, opt out of buyer calls anytime, or permanently erase your account (after Google re-verification) from Profile > Privacy & Data Rights or $ACCOUNT_DELETION_URL.
         • Full Online Policy: $PRIVACY_POLICY_URL
         • Security Safeguards: All Firestore and Storage access uses Firebase Authentication & security rules; AI calls use Firebase App Check; diagnostic logs redact emails, phone numbers, OTPs, and DOBs.
     """.trimIndent()

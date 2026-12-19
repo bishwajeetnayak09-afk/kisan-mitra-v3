@@ -49,13 +49,16 @@ class Phase2SecurityAndAccountsUnitTest {
     }
 
     @Test
-    fun models_defaultToVerifiedAdultWithoutMinorOrGuardianFields() {
+    fun models_defaultToSelfDeclaredAdultWithoutMinorOrGuardianFields() {
         val profile = UserProfile(userId = "u1", displayName = "Ramesh")
-        assertEquals("verified_adult", profile.consentStatus)
+        assertEquals("self_declared_adult", profile.consentStatus)
+        assertTrue(profile.isAdultConfirmed)
         assertTrue(profile.ageYears >= 18)
 
         val consent = ConsentProofRecord(userId = "u1")
         assertEquals("adult", consent.subjectType)
+        assertTrue(consent.isAdultConfirmed)
+        assertEquals("self_declared_18_plus", consent.verificationMethod)
         assertTrue(consent.ageYearsAtConsent >= 18)
     }
 

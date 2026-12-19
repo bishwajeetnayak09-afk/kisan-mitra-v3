@@ -5,6 +5,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,20 +25,27 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocalShipping
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -62,6 +70,8 @@ import com.example.i18n.LocalStrings
 import com.example.model.CropListing
 import com.example.model.OrderTransaction
 import com.example.model.UserProfile
+import com.example.model.isOrderCounterpartyBlocked
+import com.example.model.orderCounterpartyId
 import com.example.model.shouldShowCallFarmer
 import com.example.ui.components.BotanicalEmptyState
 import com.example.ui.components.DirectTradePill
@@ -125,7 +135,7 @@ fun SendOrderRequestDialog(
                 OutlinedTextField(
                     value = quantityText,
                     onValueChange = { quantityText = it },
-                    label = { Text("Order Quantity (kg)") },
+                    label = { Text(s.phase4.orderQtyKgLabel) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier
@@ -136,7 +146,7 @@ fun SendOrderRequestDialog(
                 OutlinedTextField(
                     value = deliveryLocation,
                     onValueChange = { deliveryLocation = it },
-                    label = { Text("Delivery Mandi / Address") },
+                    label = { Text(s.phase4.deliveryMandiAddressLabel) },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -226,7 +236,7 @@ fun SendOrderRequestDialog(
                         strokeWidth = 2.dp
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Sending...")
+                    Text(s.phase4.sendingLabel)
                 } else {
                     Text(s.submitOrderRequestBtn)
                 }
@@ -261,8 +271,8 @@ fun OrderRequestSentDialog(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("${order.cropName} (${order.quantityKg} kg)", fontWeight = FontWeight.Bold)
                 Text("${s.estimatedTotalLabel}: ${formatInr(order.totalAmount)}")
-                Text("Farmer: ${order.farmerName}")
-                Text("Delivery: ${order.deliveryLocation}")
+                Text(s.phase4.farmerColonLabel(order.farmerName))
+                Text(s.phase4.deliveryColonLabel(order.deliveryLocation))
                 Spacer(modifier = Modifier.height(6.dp))
                 Surface(
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
@@ -280,7 +290,7 @@ fun OrderRequestSentDialog(
         },
         confirmButton = {
             Button(onClick = onDismiss) {
-                Text("Done")
+                Text(s.phase4.doneLabel)
             }
         }
     )
@@ -290,12 +300,17 @@ fun OrderRequestSentDialog(
 fun OrderRequestsScreen(
     currentUserId: String,
     orders: List<OrderTransaction>,
+    blockedUserIds: Set<String> = emptySet(),
     onAcceptOrder: (String) -> Unit,
     onRejectOrder: (String) -> Unit,
     onMarkDispatched: (String) -> Unit,
     onConfirmDelivery: (String) -> Unit,
     onCancelRequest: (String) -> Unit,
-    onBrowseMarket: () -> Unit
+    onBrowseMarket: () -> Unit,
+    onRateOrder: (OrderTransaction) -> Unit = {},
+    onReportOrder: (OrderTransaction) -> Unit = {},
+    onReportUser: (userId: String, userName: String) -> Unit = { _, _ -> },
+    onBlockCounterparty: (userId: String, userName: String) -> Unit = { _, _ -> }
 ) {
     val s = LocalStrings.current
     val sorted = remember(orders) {
@@ -395,15 +410,25 @@ fun OrderRequestsScreen(
             items(sorted, key = { it.id }) { order ->
                 val isFarmerForOrder = order.farmerId == currentUserId
                 val isBuyerForOrder = order.buyerId == currentUserId
+                val counterpartyId = orderCounterpartyId(order, currentUserId)
+                val counterpartyName = if (isFarmerForOrder) order.buyerName else order.farmerName
+                val isCounterpartyBlocked = isOrderCounterpartyBlocked(order, currentUserId, blockedUserIds)
                 OrderRequestCard(
                     order = order,
                     isFarmerForOrder = isFarmerForOrder,
                     isBuyerForOrder = isBuyerForOrder,
+                    counterpartyId = counterpartyId,
+                    counterpartyName = counterpartyName,
+                    isCounterpartyBlocked = isCounterpartyBlocked,
                     onAccept = { onAcceptOrder(order.id) },
                     onReject = { onRejectOrder(order.id) },
                     onMarkDispatched = { onMarkDispatched(order.id) },
                     onConfirmDelivery = { onConfirmDelivery(order.id) },
-                    onCancelRequest = { onCancelRequest(order.id) }
+                    onCancelRequest = { onCancelRequest(order.id) },
+                    onRateOrder = { onRateOrder(order) },
+                    onReportOrder = { onReportOrder(order) },
+                    onReportUser = { onReportUser(counterpartyId, counterpartyName) },
+                    onBlockCounterparty = { onBlockCounterparty(counterpartyId, counterpartyName) }
                 )
             }
         }
@@ -415,15 +440,23 @@ private fun OrderRequestCard(
     order: OrderTransaction,
     isFarmerForOrder: Boolean,
     isBuyerForOrder: Boolean,
+    counterpartyId: String,
+    counterpartyName: String,
+    isCounterpartyBlocked: Boolean,
     onAccept: () -> Unit,
     onReject: () -> Unit,
     onMarkDispatched: () -> Unit,
     onConfirmDelivery: () -> Unit,
-    onCancelRequest: () -> Unit
+    onCancelRequest: () -> Unit,
+    onRateOrder: () -> Unit,
+    onReportOrder: () -> Unit,
+    onReportUser: () -> Unit,
+    onBlockCounterparty: () -> Unit
 ) {
     val s = LocalStrings.current
     val context = LocalContext.current
-    val showCallFarmer = shouldShowCallFarmer(order, isBuyerForOrder)
+    var showOverflowMenu by remember(order.id) { mutableStateOf(false) }
+    val showCallFarmer = shouldShowCallFarmer(order, isBuyerForOrder, isCounterpartyBlocked)
     val localizedStatus = when (order.orderStatus) {
         "requested" -> s.statusRequested
         "accepted" -> s.statusAccepted
@@ -459,12 +492,68 @@ private fun OrderRequestCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Text(
-                    text = formatInr(order.totalAmount),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = formatInr(order.totalAmount),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Box {
+                        IconButton(
+                            onClick = { showOverflowMenu = true },
+                            modifier = Modifier.testTag("order_more_${order.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.MoreVert,
+                                contentDescription = s.moreActionsDesc,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showOverflowMenu,
+                            onDismissRequest = { showOverflowMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(s.reportOrderAction) },
+                                leadingIcon = { Icon(Icons.Filled.Flag, contentDescription = null) },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onReportOrder()
+                                }
+                            )
+                            if (counterpartyId.isNotBlank()) {
+                                DropdownMenuItem(
+                                    text = { Text(s.reportUserAction) },
+                                    leadingIcon = { Icon(Icons.Filled.Flag, contentDescription = null) },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onReportUser()
+                                    }
+                                )
+                                if (!isCounterpartyBlocked && counterpartyName != "Deleted user") {
+                                    DropdownMenuItem(
+                                        text = { Text(s.blockUserAction) },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Filled.Block,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.error
+                                            )
+                                        },
+                                        onClick = {
+                                            showOverflowMenu = false
+                                            onBlockCounterparty()
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -489,12 +578,22 @@ private fun OrderRequestCard(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 StatusBadge(
                     label = localizedStatus,
                     isPositive = isPositive,
                     isNegative = isNegative
                 )
+                if (isCounterpartyBlocked) {
+                    StatusBadge(
+                        label = s.blockedUserBadge,
+                        isPositive = false,
+                        isNegative = true
+                    )
+                }
             }
 
             if (showCallFarmer) {
@@ -633,6 +732,53 @@ private fun OrderRequestCard(
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(s.cancelRequestBtn)
                         }
+                    }
+                }
+            }
+
+            if (isBuyerForOrder && order.orderStatus == "delivered") {
+                Spacer(modifier = Modifier.height(10.dp))
+                if (order.buyerRating in 1..5) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.testTag("order_rated_badge_${order.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Star,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = s.ratedBadgeLabel(order.buyerRating),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = onRateOrder,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("rate_farmer_${order.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Star,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(s.rateFarmerBtn)
                     }
                 }
             }

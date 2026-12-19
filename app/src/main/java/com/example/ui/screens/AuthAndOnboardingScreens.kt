@@ -553,7 +553,7 @@ fun RoleOnboardingScreen(
                 value = district,
                 onValueChange = { district = it },
                 label = { Text(s.districtMandiLabel) },
-                placeholder = { Text("e.g. Sehore, Nashik, Ludhiana") },
+                placeholder = { Text(s.phase4.districtPlaceholder) },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -569,7 +569,7 @@ fun RoleOnboardingScreen(
                     Text(if (role == UserRole.FARMER) s.farmNameLabel else s.businessNameLabel)
                 },
                 placeholder = {
-                    Text(if (role == UserRole.FARMER) "e.g. Green Valley Farm" else "e.g. FreshHarvest Agro Traders")
+                    Text(if (role == UserRole.FARMER) s.phase4.farmPlaceholder else s.phase4.businessPlaceholder)
                 },
                 singleLine = true,
                 modifier = Modifier
@@ -585,7 +585,7 @@ fun RoleOnboardingScreen(
                 label = {
                     Text(if (role == UserRole.FARMER) s.cropsGrownLabel else s.cropsSourcedLabel)
                 },
-                placeholder = { Text("e.g. Wheat, Onion, Tomato, Turmeric") },
+                placeholder = { Text(s.phase4.cropsPlaceholder) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )

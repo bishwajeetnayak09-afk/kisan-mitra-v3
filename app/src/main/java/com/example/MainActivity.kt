@@ -45,6 +45,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -81,11 +82,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.example.auth.ReauthResult
 import com.example.auth.reauthenticateWithGoogle
 import com.example.auth.signOut
-import com.example.compliance.ConsentPreferencesStore
-import com.example.compliance.TrackingConsentState
+
 import com.example.data.ComplianceRepository
 import com.example.data.KisanAiRepository
 import com.example.data.KisanRepository
+import com.example.firebase.AppCheckStateHolder
 import com.example.firebase.configureAppCheck
 import com.example.i18n.AppLanguage
 import com.example.i18n.LanguagePickerDialog
@@ -94,19 +95,26 @@ import com.example.i18n.LanguageSelectorPill
 import com.example.i18n.LocalStrings
 import com.example.i18n.stringsFor
 import com.example.model.CropListing
+import com.example.model.OrderTransaction
+import com.example.model.ReportTargetType
 import com.example.model.UserProfile
 import com.example.model.UserRole
+import com.example.model.filterDemandsForBlockedUsers
+import com.example.model.filterListingsForBlockedUsers
+import com.example.model.filterOrdersForBlockedUsers
 import com.example.ui.AccountDeletionUiState
 import com.example.ui.ComplianceViewModel
 import com.example.ui.KisanViewModel
 import com.example.ui.UiState
 import com.example.ui.components.AccountDeletionRecoveryDialog
+import com.example.ui.components.BlockUserConfirmDialog
+import com.example.ui.components.BlockedUsersDialog
 import com.example.ui.components.BotanicalEmptyState
-import com.example.ui.components.BreachReadinessDialog
 import com.example.ui.components.LegalPoliciesAndGrievanceDialog
 import com.example.ui.components.LegalPolicyTab
 import com.example.ui.components.PrivacyAndConsentManagerDialog
-import com.example.ui.components.TrackingConsentBannerDialog
+import com.example.ui.components.RateFarmerDialog
+import com.example.ui.components.ReportContentDialog
 import com.example.ui.screens.AiAdvisorScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.HomeDashboardScreen
@@ -138,6 +146,13 @@ private data class NavTabItem(
     val unselectedIcon: ImageVector
 )
 
+private data class PendingReportRequest(
+    val targetType: ReportTargetType,
+    val targetId: String,
+    val reportedUserId: String,
+    val displayTitle: String
+)
+
 private val mainNavRoutes = listOf(
     NavTabItem(ROUTE_HOME, Icons.Filled.Home, Icons.Outlined.Home),
     NavTabItem(ROUTE_MARKET, Icons.Filled.Storefront, Icons.Outlined.Storefront),
@@ -166,9 +181,8 @@ class MainActivity : ComponentActivity() {
 fun AppContent() {
     val context = LocalContext.current
     val languageStore = remember(context) { LanguagePreferenceStore(context) }
-    val consentStore = remember(context) { ConsentPreferencesStore(context) }
     val currentLanguage by languageStore.language.collectAsStateWithLifecycle()
-    val consentState by consentStore.state.collectAsStateWithLifecycle()
+    val appCheckStatus by AppCheckStateHolder.status.collectAsStateWithLifecycle()
     var showLanguageDialog by remember { mutableStateOf(false) }
     var activePolicyTab by remember { mutableStateOf<LegalPolicyTab?>(null) }
 
@@ -184,6 +198,32 @@ fun AppContent() {
     }
 
     CompositionLocalProvider(LocalStrings provides stringsFor(currentLanguage)) {
+        val s = LocalStrings.current
+        Column(modifier = Modifier.fillMaxSize()) {
+            val status = appCheckStatus
+            if (status != null && !status.installed) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("app_check_error_banner")
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        Text(
+                            text = s.appCheckInitErrorTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                        Text(
+                            text = s.appCheckInitErrorBody,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                }
+            }
+            Box(modifier = Modifier.weight(1f)) {
         val user = currentUser
         if (user == null) {
             AuthScreen(
@@ -202,8 +242,6 @@ fun AppContent() {
                     defaultDisplayName = user.displayName ?: "Kisan Friend",
                     initialRoleHint = selectedLoginRole,
                     currentLanguage = currentLanguage,
-                    consentStore = consentStore,
-                    consentState = consentState,
                     activePolicyTab = activePolicyTab,
                     onOpenPolicy = { activePolicyTab = it },
                     onDismissPolicy = { activePolicyTab = null },
@@ -220,15 +258,7 @@ fun AppContent() {
             )
         }
 
-        if (!consentState.hasRespondedBanner && activePolicyTab == null && !showLanguageDialog) {
-            TrackingConsentBannerDialog(
-                initialAnalytics = consentState.analyticsEnabled,
-                initialSessionDiagnostics = consentState.sessionReplayDiagnosticsEnabled,
-                onEssentialOnly = { consentStore.setEssentialOnly() },
-                onSaveChoices = { analytics, diag -> consentStore.acceptSelected(analytics, diag) },
-                onOpenPrivacyPolicy = { activePolicyTab = LegalPolicyTab.PRIVACY }
-            )
-        }
+
 
         if (showLanguageDialog) {
             LanguagePickerDialog(
@@ -236,6 +266,8 @@ fun AppContent() {
                 onSelect = { languageStore.setLanguage(it) },
                 onDismiss = { showLanguageDialog = false }
             )
+        }
+            }
         }
     }
 }
@@ -246,8 +278,6 @@ private fun AuthenticatedKisanApp(
     defaultDisplayName: String,
     initialRoleHint: UserRole,
     currentLanguage: AppLanguage,
-    consentStore: ConsentPreferencesStore,
-    consentState: TrackingConsentState,
     activePolicyTab: LegalPolicyTab?,
     onOpenPolicy: (LegalPolicyTab) -> Unit,
     onDismissPolicy: () -> Unit,
@@ -332,7 +362,6 @@ private fun AuthenticatedKisanApp(
             isReauthBusy = isReauthBusy,
             onRetryDeletion = {
                 complianceViewModel.executeAccountDeletion(
-                    consentStore = consentStore,
                     credentialManager = credentialManager,
                     onDeletedComplete = {}
                 )
@@ -346,7 +375,6 @@ private fun AuthenticatedKisanApp(
                         when (reauth) {
                             ReauthResult.Success -> {
                                 complianceViewModel.retryAuthAccountDeletionOnly(
-                                    consentStore = consentStore,
                                     credentialManager = credentialManager,
                                     onDeletedComplete = {}
                                 )
@@ -361,7 +389,6 @@ private fun AuthenticatedKisanApp(
                     }
                 } else {
                     complianceViewModel.retryAuthAccountDeletionOnly(
-                        consentStore = consentStore,
                         credentialManager = credentialManager,
                         onDeletedComplete = {}
                     )
@@ -452,8 +479,6 @@ private fun AuthenticatedKisanApp(
                     profile = profile,
                     viewModel = viewModel,
                     complianceViewModel = complianceViewModel,
-                    consentStore = consentStore,
-                    consentState = consentState,
                     isReauthBusy = isReauthBusy,
                     onStartAccountDeletionWithReauth = { onDismissPrivacyDialog ->
                         scope.launch {
@@ -464,7 +489,6 @@ private fun AuthenticatedKisanApp(
                                 ReauthResult.Success -> {
                                     onDismissPrivacyDialog()
                                     complianceViewModel.executeAccountDeletion(
-                                        consentStore = consentStore,
                                         credentialManager = credentialManager,
                                         onDeletedComplete = {
                                             scope.launch {
@@ -520,8 +544,6 @@ private fun MainScaffold(
     profile: UserProfile,
     viewModel: KisanViewModel,
     complianceViewModel: ComplianceViewModel,
-    consentStore: ConsentPreferencesStore,
-    consentState: TrackingConsentState,
     isReauthBusy: Boolean,
     onStartAccountDeletionWithReauth: (onDismissPrivacyDialog: () -> Unit) -> Unit,
     snackbarHostState: SnackbarHostState,
@@ -543,6 +565,8 @@ private fun MainScaffold(
     val openDemandsState by viewModel.openDemands.collectAsStateWithLifecycle()
     val myDemandsState by viewModel.myDemands.collectAsStateWithLifecycle()
     val myOrdersState by viewModel.myOrders.collectAsStateWithLifecycle()
+    val farmerRatingStats by viewModel.farmerRatingStats.collectAsStateWithLifecycle()
+    val blockedUsers by viewModel.blockedUsers.collectAsStateWithLifecycle()
     val mandiPrices by viewModel.mandiPrices.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
     val lastReceiptOrder by viewModel.lastReceiptOrder.collectAsStateWithLifecycle()
@@ -563,7 +587,10 @@ private fun MainScaffold(
     var openSellCropTick by remember { mutableIntStateOf(0) }
     var orderRequestListing by remember { mutableStateOf<CropListing?>(null) }
     var showPrivacyManagerDialog by remember { mutableStateOf(false) }
-    var showBreachReadinessDialog by remember { mutableStateOf(false) }
+    var ratingTargetOrder by remember { mutableStateOf<OrderTransaction?>(null) }
+    var pendingReport by remember { mutableStateOf<PendingReportRequest?>(null) }
+    var blockTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var showBlockedUsersDialog by remember { mutableStateOf(false) }
 
     val savedSchemes = (savedSchemesState as? UiState.Success)?.data ?: emptyList()
     val activeListings = (activeListingsState as? UiState.Success)?.data ?: emptyList()
@@ -572,6 +599,19 @@ private fun MainScaffold(
     val myDemands = (myDemandsState as? UiState.Success)?.data ?: emptyList()
     val myOrders = (myOrdersState as? UiState.Success)?.data ?: emptyList()
     val consentRecords = (consentRecordsState as? UiState.Success)?.data ?: emptyList()
+
+    val blockedUserIds = remember(blockedUsers) {
+        blockedUsers.mapNotNull { it.blockedUserId.ifBlank { it.id }.takeIf(String::isNotBlank) }.toSet()
+    }
+    val visibleActiveListings = remember(activeListings, blockedUserIds) {
+        filterListingsForBlockedUsers(activeListings, blockedUserIds)
+    }
+    val visibleOpenDemands = remember(openDemands, blockedUserIds) {
+        filterDemandsForBlockedUsers(openDemands, blockedUserIds)
+    }
+    val visibleOrders = remember(myOrders, profile.userId, blockedUserIds) {
+        filterOrdersForBlockedUsers(myOrders, profile.userId, blockedUserIds)
+    }
 
     fun navigateTop(route: String) {
         navController.navigate(route) {
@@ -722,7 +762,8 @@ private fun MainScaffold(
                         HomeDashboardScreen(
                             profile = profile,
                             mandiPrices = mandiPrices,
-                            myOrders = myOrders,
+                            myOrders = visibleOrders,
+                            blockedUserIds = blockedUserIds,
                             onSellCropClick = {
                                 openSellCropTick += 1
                                 navigateTop(ROUTE_MARKET)
@@ -740,14 +781,20 @@ private fun MainScaffold(
                     composable(ROUTE_MARKET) {
                         MarketplaceScreen(
                             profile = profile,
-                            activeListings = activeListings,
+                            activeListings = visibleActiveListings,
                             myListings = myListings,
-                            openDemands = openDemands,
+                            openDemands = visibleOpenDemands,
                             myDemands = myDemands,
+                            farmerRatingStats = farmerRatingStats,
                             isSaving = isSaving,
                             openSellCropTick = openSellCropTick,
                             onCreateListing = { listing, photoUri, done ->
-                                viewModel.createListing(listing, photoUri, done)
+                                viewModel.createListing(
+                                    listing = listing,
+                                    photoUri = photoUri,
+                                    photoFallbackMessage = s.photoUnavailableListingSavedMsg(listing.cropName),
+                                    onSuccess = done
+                                )
                             },
                             onUpdateListingStatus = { id, st -> viewModel.updateListingStatus(id, st) },
                             onUpdateListingDetails = { id, price, qty, st, done ->
@@ -762,6 +809,33 @@ private fun MainScaffold(
                                 aiNavigationTick += 1
                                 viewModel.queueMandiQuestionForAi(hub.name, hub.keyCrops)
                                 navigateTop(ROUTE_AI)
+                            },
+                            onReportListing = { listing ->
+                                pendingReport = PendingReportRequest(
+                                    targetType = ReportTargetType.LISTING,
+                                    targetId = listing.id,
+                                    reportedUserId = listing.farmerId,
+                                    displayTitle = "${listing.cropName} (${listing.farmerName})"
+                                )
+                            },
+                            onReportDemand = { demand ->
+                                pendingReport = PendingReportRequest(
+                                    targetType = ReportTargetType.DEMAND,
+                                    targetId = demand.id,
+                                    reportedUserId = demand.buyerId,
+                                    displayTitle = "${demand.cropName} (${demand.buyerName})"
+                                )
+                            },
+                            onReportUser = { uid, uname ->
+                                pendingReport = PendingReportRequest(
+                                    targetType = ReportTargetType.USER,
+                                    targetId = uid,
+                                    reportedUserId = uid,
+                                    displayTitle = uname
+                                )
+                            },
+                            onBlockUser = { uid, uname ->
+                                blockTarget = uid to uname
                             }
                         )
                     }
@@ -810,14 +884,23 @@ private fun MainScaffold(
                                 viewModel.sendChatMessage(q, region, roleLabel, languageLabel)
                             },
                             onRetryChat = { viewModel.retryLastChat() },
-                            onClearChat = { viewModel.clearChat() }
+                            onClearChat = { viewModel.clearChat() },
+                            onReportAiResponse = { feature, reason ->
+                                viewModel.submitAiReport(
+                                    feature = feature,
+                                    reason = reason,
+                                    successMessage = s.reportAiSubmittedMsg,
+                                    failureMessage = s.reportAiFailedMsg
+                                )
+                            }
                         )
                     }
 
                     composable(ROUTE_ORDERS) {
                         OrderRequestsScreen(
                             currentUserId = profile.userId,
-                            orders = myOrders,
+                            orders = visibleOrders,
+                            blockedUserIds = blockedUserIds,
                             onAcceptOrder = { id ->
                                 viewModel.acceptOrderRequest(
                                     orderId = id,
@@ -829,7 +912,28 @@ private fun MainScaffold(
                             onMarkDispatched = { id -> viewModel.markOrderDispatched(id) },
                             onConfirmDelivery = { id -> viewModel.confirmOrderDelivery(id) },
                             onCancelRequest = { id -> viewModel.cancelOrderRequest(id) },
-                            onBrowseMarket = { navigateTop(ROUTE_MARKET) }
+                            onBrowseMarket = { navigateTop(ROUTE_MARKET) },
+                            onRateOrder = { order -> ratingTargetOrder = order },
+                            onReportOrder = { order ->
+                                val targetUid = if (order.buyerId == profile.userId) order.farmerId else order.buyerId
+                                pendingReport = PendingReportRequest(
+                                    targetType = ReportTargetType.ORDER,
+                                    targetId = order.id,
+                                    reportedUserId = targetUid,
+                                    displayTitle = "${order.cropName} (${order.quantityKg} kg)"
+                                )
+                            },
+                            onReportUser = { uid, uname ->
+                                pendingReport = PendingReportRequest(
+                                    targetType = ReportTargetType.USER,
+                                    targetId = uid,
+                                    reportedUserId = uid,
+                                    displayTitle = uname
+                                )
+                            },
+                            onBlockCounterparty = { uid, uname ->
+                                blockTarget = uid to uname
+                            }
                         )
                     }
 
@@ -838,13 +942,13 @@ private fun MainScaffold(
                         ProfileScreen(
                             profile = profile,
                             savedSchemesCount = savedSchemes.size,
-                            ordersCount = myOrders.size,
+                            ordersCount = visibleOrders.size,
+                            blockedUsersCount = blockedUsers.size,
                             isSaving = isSaving,
-                            consentState = consentState,
                             currentLanguage = currentLanguage,
                             onOpenLanguagePicker = onOpenLanguagePicker,
                             onOpenPrivacyManager = { showPrivacyManagerDialog = true },
-                            onOpenBreachReadiness = { showBreachReadinessDialog = true },
+                            onOpenBlockedUsers = { showBlockedUsersDialog = true },
                             onOpenPolicy = onOpenPolicy,
                             onSaveProfile = { name, role, state, district, org, crops, phone, allowCalls ->
                                 viewModel.saveProfile(
@@ -900,20 +1004,9 @@ private fun MainScaffold(
     if (showPrivacyManagerDialog) {
         PrivacyAndConsentManagerDialog(
             profile = profile,
-            consentState = consentState,
             consentRecords = consentRecords,
             exportedJson = exportedDataJson,
             isBusy = isComplianceBusy || isReauthBusy,
-            onUpdateTracking = { analytics, diag ->
-                consentStore.acceptSelected(analytics, diag)
-                complianceViewModel.recordTrackingChoice(analytics, diag, "profile_toggle")
-                onShowMessage("Tracking consent preferences updated.")
-            },
-            onWithdrawAllConsent = {
-                consentStore.withdrawAllConsent()
-                complianceViewModel.recordTrackingChoice(false, false, "1tap_withdraw_all")
-                onShowMessage("All optional analytics & diagnostics consent withdrawn.")
-            },
             onExportMyData = {
                 complianceViewModel.exportMyData(profile, onMessage = onShowMessage)
             },
@@ -930,7 +1023,73 @@ private fun MainScaffold(
         )
     }
 
-    if (showBreachReadinessDialog) {
-        BreachReadinessDialog(onDismiss = { showBreachReadinessDialog = false })
+    if (ratingTargetOrder != null) {
+        val target = ratingTargetOrder!!
+        RateFarmerDialog(
+            order = target,
+            isBusy = isSaving,
+            onDismiss = { ratingTargetOrder = null },
+            onSubmit = { stars, comment ->
+                viewModel.submitFarmerRating(
+                    orderId = target.id,
+                    stars = stars,
+                    comment = comment,
+                    successMessage = s.ratingSubmittedMsg,
+                    onSuccess = { ratingTargetOrder = null }
+                )
+            }
+        )
+    }
+
+    if (pendingReport != null) {
+        val req = pendingReport!!
+        ReportContentDialog(
+            targetTitle = req.displayTitle,
+            isBusy = isSaving,
+            onDismiss = { pendingReport = null },
+            onSubmit = { reasonCode, details ->
+                viewModel.submitReport(
+                    targetType = req.targetType,
+                    targetId = req.targetId,
+                    reportedUserId = req.reportedUserId,
+                    reasonCode = reasonCode,
+                    details = details,
+                    successMessage = s.reportSubmittedMsg,
+                    onSuccess = { pendingReport = null }
+                )
+            }
+        )
+    }
+
+    if (blockTarget != null) {
+        val (targetUid, targetName) = blockTarget!!
+        BlockUserConfirmDialog(
+            targetName = targetName,
+            isBusy = isSaving,
+            onDismiss = { blockTarget = null },
+            onConfirm = {
+                viewModel.blockUser(
+                    blockedUserId = targetUid,
+                    blockedUserName = targetName,
+                    successMessage = s.userBlockedMsg(targetName.ifBlank { s.blockedUserBadge }),
+                    onSuccess = { blockTarget = null }
+                )
+            }
+        )
+    }
+
+    if (showBlockedUsersDialog) {
+        BlockedUsersDialog(
+            blockedUsers = blockedUsers,
+            onUnblock = { blocked ->
+                val targetUid = blocked.blockedUserId.ifBlank { blocked.id }
+                val label = blocked.blockedUserName.ifBlank { targetUid }
+                viewModel.unblockUser(
+                    blockedUserId = targetUid,
+                    successMessage = s.userUnblockedMsg(label)
+                )
+            },
+            onDismiss = { showBlockedUsersDialog = false }
+        )
     }
 }

@@ -29,9 +29,9 @@ data class UserProfile(
     val primaryCrops: String = "",
     val phoneNumber: String = "",
     val allowBuyerCalls: Boolean = false,
-    val dobIso: String = "",
     val ageYears: Int = 18,
-    val consentStatus: String = "verified_adult",
+    val isAdultConfirmed: Boolean = true,
+    val consentStatus: String = "self_declared_adult",
     val consentPolicyVersion: String = "DPDP-2025-v2-18Plus",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -45,9 +45,9 @@ data class ConsentProofRecord(
     @DocumentId val id: String = "",
     val userId: String = "",
     val subjectType: String = "adult",
-    val dobIso: String = "",
     val ageYearsAtConsent: Int = 18,
-    val verificationMethod: String = "self_attested_dob",
+    val isAdultConfirmed: Boolean = true,
+    val verificationMethod: String = "self_declared_18_plus",
     val consentScope: String = "account_and_marketplace",
     val policyVersion: String = "DPDP-2025-v2-18Plus",
     val status: String = "active",
@@ -64,7 +64,7 @@ data class GrievanceTicket(
     val subject: String = "",
     val description: String = "",
     val status: String = "submitted",
-    val slaTarget: String = "Ack 24h / Resolve 15d",
+    val slaTarget: String = "Manual review",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -144,8 +144,80 @@ data class OrderTransaction(
     val totalAmount: Double = 0.0,
     val orderStatus: String = "requested",
     val deliveryLocation: String = "",
+    val buyerRating: Int = 0,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+enum class ReportTargetType(val value: String) {
+    LISTING("listing"),
+    DEMAND("demand"),
+    ORDER("order"),
+    USER("user")
+}
+
+enum class ReportReasonCode(val value: String) {
+    INAPPROPRIATE("inappropriate"),
+    MISLEADING("misleading"),
+    SCAM_FRAUD("scam_fraud"),
+    HARASSMENT("harassment"),
+    OTHER("other")
+}
+
+@Keep
+@IgnoreExtraProperties
+data class FarmerRating(
+    @DocumentId val id: String = "",
+    val orderId: String = "",
+    val listingId: String = "",
+    val farmerId: String = "",
+    val buyerId: String = "",
+    val stars: Int = 0,
+    val comment: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class FarmerRatingStats(
+    @DocumentId val id: String = "",
+    val farmerId: String = "",
+    val ratingSum: Long = 0L,
+    val ratingCount: Long = 0L,
+    val averageRating: Double = 0.0,
+    val lastRatingOrderId: String = "",
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class UserReport(
+    @DocumentId val id: String = "",
+    val reporterId: String = "",
+    val targetType: String = ReportTargetType.LISTING.value,
+    val targetId: String = "",
+    val reportedUserId: String = "",
+    val reasonCode: String = ReportReasonCode.OTHER.value,
+    val details: String = "",
+    val status: String = "submitted",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class BlockedUser(
+    @DocumentId val id: String = "",
+    val blockedUserId: String = "",
+    val blockedUserName: String = "",
+    val reason: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+data class ListingCreateOutcome(
+    val listingId: String,
+    val photoRequested: Boolean,
+    val photoUploaded: Boolean,
+    val photoFallbackUsed: Boolean
 )
 
 data class GovernmentScheme(
@@ -214,10 +286,88 @@ fun normalizePhoneNumber(raw: String): String {
 fun isValidPhoneNumber(raw: String): Boolean =
     VALID_PHONE_REGEX.matches(normalizePhoneNumber(raw))
 
-fun shouldShowCallFarmer(order: OrderTransaction, isBuyerForOrder: Boolean): Boolean =
-    isBuyerForOrder &&
+fun shouldShowCallFarmer(
+    order: OrderTransaction,
+    isBuyerForOrder: Boolean,
+    isCounterpartyBlocked: Boolean = false
+): Boolean =
+    !isCounterpartyBlocked &&
+        isBuyerForOrder &&
         order.orderStatus in setOf("accepted", "dispatched") &&
         isValidPhoneNumber(order.farmerPhone)
+
+fun computeUpdatedFarmerRatingStats(
+    existing: FarmerRatingStats?,
+    farmerId: String,
+    stars: Int,
+    orderId: String
+): FarmerRatingStats {
+    require(farmerId.isNotBlank()) { "Farmer ID is required." }
+    require(stars in 1..5) { "Rating stars must be between 1 and 5." }
+    require(orderId.isNotBlank()) { "Order ID is required." }
+
+    val previousSum = (existing?.ratingSum ?: 0L).coerceAtLeast(0L)
+    val previousCount = (existing?.ratingCount ?: 0L).coerceAtLeast(0L)
+    val nextSum = previousSum + stars.toLong()
+    val nextCount = previousCount + 1L
+    val roundedAvg = kotlin.math.round((nextSum.toDouble() / nextCount.toDouble()) * 100.0) / 100.0
+    return FarmerRatingStats(
+        id = farmerId,
+        farmerId = farmerId,
+        ratingSum = nextSum,
+        ratingCount = nextCount,
+        averageRating = roundedAvg,
+        lastRatingOrderId = orderId
+    )
+}
+
+fun validateRatingSubmission(
+    buyerId: String,
+    order: OrderTransaction,
+    stars: Int,
+    comment: String
+): String? = when {
+    buyerId.isBlank() || order.buyerId != buyerId -> "Only the buyer of this order can rate the farmer."
+    order.farmerId == buyerId -> "You cannot rate yourself."
+    order.orderStatus != "delivered" -> "You can rate the farmer only after confirming delivery."
+    order.buyerRating > 0 -> "You have already rated this order."
+    stars !in 1..5 -> "Select a star rating between 1 and 5."
+    comment.trim().length > 300 -> "Comment must be 300 characters or fewer."
+    else -> null
+}
+
+fun orderCounterpartyId(order: OrderTransaction, currentUserId: String): String =
+    if (order.buyerId == currentUserId) order.farmerId else order.buyerId
+
+fun isOrderCounterpartyBlocked(
+    order: OrderTransaction,
+    currentUserId: String,
+    blockedUserIds: Set<String>
+): Boolean = orderCounterpartyId(order, currentUserId) in blockedUserIds
+
+fun filterListingsForBlockedUsers(
+    listings: List<CropListing>,
+    blockedUserIds: Set<String>
+): List<CropListing> =
+    if (blockedUserIds.isEmpty()) listings else listings.filter { it.farmerId !in blockedUserIds }
+
+fun filterDemandsForBlockedUsers(
+    demands: List<BuyerDemand>,
+    blockedUserIds: Set<String>
+): List<BuyerDemand> =
+    if (blockedUserIds.isEmpty()) demands else demands.filter { it.buyerId !in blockedUserIds }
+
+fun filterOrdersForBlockedUsers(
+    orders: List<OrderTransaction>,
+    currentUserId: String,
+    blockedUserIds: Set<String>
+): List<OrderTransaction> {
+    if (blockedUserIds.isEmpty()) return orders
+    return orders.filter { order ->
+        val blocked = isOrderCounterpartyBlocked(order, currentUserId, blockedUserIds)
+        !blocked || order.orderStatus != "requested"
+    }
+}
 
 data class CropDiseaseReport(
     val diseaseName: String,

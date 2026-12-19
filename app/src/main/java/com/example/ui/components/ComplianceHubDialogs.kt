@@ -1,75 +1,94 @@
 package com.example.ui.components
 
-import androidx.compose.foundation.BorderStroke
+import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ReportProblem
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.material3.CircularProgressIndicator
-import com.example.compliance.DataBreachCompliance
+import androidx.core.content.FileProvider
 import com.example.compliance.LegalPolicies
-import com.example.compliance.TrackingConsentState
 import com.example.i18n.LocalStrings
 import com.example.model.ConsentProofRecord
 import com.example.model.UserProfile
 import com.example.ui.AccountDeletionUiState
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.io.File
+
+private fun shareExportedJson(context: Context, json: String) {
+    val sharedAsFile = runCatching {
+        val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val exportFile = File(exportDir, "kisan_mitra_data_export.json")
+        exportFile.writeText(json, Charsets.UTF_8)
+        val uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            exportFile
+        )
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/json"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, "Kisan Mitra Personal Data Export")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(sendIntent, "Share Personal Data Export"))
+    }.isSuccess
+
+    if (!sharedAsFile) {
+        val fallback = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "Kisan Mitra Personal Data Export")
+            putExtra(Intent.EXTRA_TEXT, json)
+        }
+        runCatching { context.startActivity(Intent.createChooser(fallback, "Share Personal Data Export")) }
+    }
+}
 
 @Composable
 fun PrivacyAndConsentManagerDialog(
     profile: UserProfile,
-    consentState: TrackingConsentState,
     consentRecords: List<ConsentProofRecord>,
     exportedJson: String?,
     isBusy: Boolean,
-    onUpdateTracking: (analytics: Boolean, sessionDiagnostics: Boolean) -> Unit,
-    onWithdrawAllConsent: () -> Unit,
     onExportMyData: () -> Unit,
     onEraseAllData: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val s = LocalStrings.current
-    var analytics by remember(consentState.analyticsEnabled) { mutableStateOf(consentState.analyticsEnabled) }
-    var sessionDiag by remember(consentState.sessionReplayDiagnosticsEnabled) {
-        mutableStateOf(consentState.sessionReplayDiagnosticsEnabled)
-    }
+    val context = LocalContext.current
     var confirmEraseStep by remember { mutableStateOf(false) }
 
     AlertDialog(
@@ -77,7 +96,7 @@ fun PrivacyAndConsentManagerDialog(
         icon = {
             Icon(Icons.Filled.Shield, contentDescription = "DPDP Privacy Controls", tint = MaterialTheme.colorScheme.primary)
         },
-        title = { Text("DPDP Privacy & Data Principal Rights") },
+        title = { Text(s.phase4.privacyDpdpDataRightsTitle) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -94,61 +113,45 @@ fun PrivacyAndConsentManagerDialog(
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold
                         )
-                        if (profile.dobIso.isNotBlank()) {
-                            Text("Policy: ${profile.consentPolicyVersion}", style = MaterialTheme.typography.labelSmall)
-                        }
-                        Text("Immutable Consent Proofs Stored: ${consentRecords.size}", style = MaterialTheme.typography.labelSmall)
+                        Text(s.phase4.policyPrefixLabel(profile.consentPolicyVersion), style = MaterialTheme.typography.labelSmall)
+                        Text(s.phase4.dobNotStoredLabel, style = MaterialTheme.typography.labelSmall)
+                        Text(s.phase4.consentRecordsCountLabel(consentRecords.size), style = MaterialTheme.typography.labelSmall)
                     }
                 }
 
-                ConsentToggleRow(
-                    title = "Optional Crop & Market Analytics",
-                    subtitle = "Default OFF. Opt-in only.",
-                    checked = analytics,
-                    testTag = "profile_analytics_switch",
-                    onCheckedChange = {
-                        analytics = it
-                        onUpdateTracking(it, sessionDiag)
-                    }
+                Text(
+                    text = s.phase4.noAnalyticsTrackingNote,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-
-                ConsentToggleRow(
-                    title = "Optional Masked Diagnostics (Replay OFF)",
-                    subtitle = "Default OFF. Never logs OTP/phone/email/DOB.",
-                    checked = sessionDiag,
-                    testTag = "profile_diagnostics_switch",
-                    onCheckedChange = {
-                        sessionDiag = it
-                        onUpdateTracking(analytics, it)
-                    }
-                )
-
-                OutlinedButton(
-                    onClick = {
-                        analytics = false
-                        sessionDiag = false
-                        onWithdrawAllConsent()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("withdraw_all_consent_btn")
-                ) {
-                    Text("1-Tap Withdraw All Optional Consent")
-                }
 
                 HorizontalDivider()
 
                 OutlinedButton(
                     enabled = !isBusy,
                     onClick = onExportMyData,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("export_my_data_btn")
                 ) {
                     Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("View / Export My Personal Data (DPDP Sec. 11)")
+                    Text(s.phase4.viewExportDataBtn)
                 }
 
                 if (!exportedJson.isNullOrBlank()) {
+                    Button(
+                        onClick = { shareExportedJson(context, exportedJson) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("share_exported_data_btn")
+                    ) {
+                        Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(s.phase4.shareExportedJsonBtn)
+                    }
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         shape = MaterialTheme.shapes.small,
@@ -330,90 +333,3 @@ fun AccountDeletionRecoveryDialog(
     }
 }
 
-@Composable
-fun BreachReadinessDialog(onDismiss: () -> Unit) {
-    val nowIso = remember { SimpleDateFormat("yyyy-MM-dd'T'HH:mm'Z'", Locale.US).format(Date()) }
-    var incidentTitle by remember { mutableStateOf("Suspected API key or unauthorized database access") }
-    var categories by remember { mutableStateOf("User Profile names, state/district, order request IDs") }
-    var affectedCount by remember { mutableStateOf("Under assessment (0 confirmed PII leaks)") }
-    var rootCause by remember { mutableStateOf("Pending forensic verification") }
-    var actionsTaken by remember { mutableStateOf("1. Rotate exposed API keys\n2. Enable App Check enforcement\n3. Audit Firestore access logs") }
-
-    val generatedReport = remember(incidentTitle, categories, affectedCount, rootCause, actionsTaken) {
-        DataBreachCompliance.generateDpbiBreachReport(
-            incidentTitle = incidentTitle,
-            detectedAtIso = nowIso,
-            affectedCategories = categories,
-            estimatedUsersAffected = affectedCount,
-            rootCauseSummary = rootCause,
-            containmentActions = actionsTaken
-        )
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = {
-            Icon(Icons.Filled.ReportProblem, contentDescription = "72-Hour Breach Readiness", tint = MaterialTheme.colorScheme.error)
-        },
-        title = { Text("72-Hr DPBI Breach Report & Checklist") },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "DPDP Act Sec. 8(6) & Rule 7: Notify the Data Protection Board of India (DPBI) & affected Data Principals within 72 hours (CERT-In preliminary notice within 6 hours).",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                OutlinedTextField(
-                    value = incidentTitle,
-                    onValueChange = { incidentTitle = it },
-                    label = { Text("Incident Title") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = categories,
-                    onValueChange = { categories = it },
-                    label = { Text("Data Categories Impacted") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = affectedCount,
-                    onValueChange = { affectedCount = it },
-                    label = { Text("Estimated Users Affected") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = rootCause,
-                    onValueChange = { rootCause = it },
-                    label = { Text("Root Cause (Auto-Masks PII)") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = actionsTaken,
-                    onValueChange = { actionsTaken = it },
-                    label = { Text("Containment Actions") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                HorizontalDivider()
-                Text("Generated 72-Hour DPBI Statutory Notice Template", style = MaterialTheme.typography.labelLarge)
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = generatedReport,
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(10.dp)
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = onDismiss) { Text("Done") }
-        }
-    )
-}

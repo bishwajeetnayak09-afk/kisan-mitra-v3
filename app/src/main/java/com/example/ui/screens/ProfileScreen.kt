@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,8 +21,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Agriculture
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.Translate
@@ -53,7 +54,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.example.compliance.TrackingConsentState
 import com.example.data.SchemesAndMandiCatalog
 import com.example.i18n.AppLanguage
 import com.example.i18n.LocalStrings
@@ -72,12 +72,12 @@ fun ProfileScreen(
     profile: UserProfile,
     savedSchemesCount: Int,
     ordersCount: Int,
+    blockedUsersCount: Int = 0,
     isSaving: Boolean,
-    consentState: TrackingConsentState,
     currentLanguage: AppLanguage,
     onOpenLanguagePicker: () -> Unit,
     onOpenPrivacyManager: () -> Unit,
-    onOpenBreachReadiness: () -> Unit,
+    onOpenBlockedUsers: () -> Unit = {},
     onOpenPolicy: (LegalPolicyTab) -> Unit,
     onSaveProfile: (
         displayName: String,
@@ -381,7 +381,7 @@ fun ProfileScreen(
                 }
             }
 
-            // DPDP Privacy, Tracking Consent & Breach Readiness Card
+            // Privacy & DPDP Rights Card
             ElevatedCard(
                 shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -390,40 +390,32 @@ fun ProfileScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Filled.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("Privacy, Tracking Consent & DPDP Rights", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(s.phase4.privacyDpdpRightsTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
-                    Text(
-                        text = "Session Replay: ${if (consentState.sessionReplayDiagnosticsEnabled) "ON (Masked)" else "OFF (Default)"} • Analytics: ${if (consentState.analyticsEnabled) "ON" else "OFF"}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                     Text(
                         text = s.ageGateBadgeLabel(profile.ageYears),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    OutlinedButton(
+                        onClick = onOpenPrivacyManager,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("open_dpdp_privacy_btn")
                     ) {
-                        OutlinedButton(
-                            onClick = onOpenPrivacyManager,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("open_dpdp_privacy_btn")
-                        ) {
-                            Text("Manage / Withdraw")
-                        }
-                        OutlinedButton(
-                            onClick = onOpenBreachReadiness,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("open_breach_readiness_btn")
-                        ) {
-                            Icon(Icons.Filled.ReportProblem, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("72h Breach Plan")
-                        }
+                        Text(s.phase4.exportDeleteDataBtn)
+                    }
+                    OutlinedButton(
+                        onClick = onOpenBlockedUsers,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("open_blocked_users_btn")
+                    ) {
+                        Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("${s.manageBlockedUsersBtn} ($blockedUsersCount)")
                     }
                 }
             }

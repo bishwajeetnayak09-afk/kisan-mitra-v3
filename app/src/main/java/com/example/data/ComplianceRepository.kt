@@ -25,8 +25,11 @@ import kotlinx.coroutines.tasks.await
 import com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.storage.FirebaseStorage
+import com.google.firebase.storage.StorageException
+import com.google.firebase.storage.StorageReference
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 
 sealed interface AccountDeletionStage {
@@ -178,39 +181,6 @@ class ComplianceRepository(
         )
     }
 
-    suspend fun recordTrackingConsentProof(
-        analyticsEnabled: Boolean,
-        sessionDiagnosticsEnabled: Boolean,
-        scopeLabel: String
-    ): Result<Unit> {
-        var docPath = "users/unauthenticated/consent_records"
-        return try {
-            val uid = requireUserId()
-            val ref = db.collection("users").document(uid).collection("consent_records").document()
-            docPath = ref.path
-            ref.set(
-                mapOf(
-                    "userId" to uid,
-                    "subjectType" to "tracking_preference",
-                    "dobIso" to "verified_on_profile",
-                    "ageYearsAtConsent" to 18,
-                    "verificationMethod" to "explicit_banner_action",
-                    "consentScope" to "analytics=$analyticsEnabled;sessionDiagnostics=$sessionDiagnosticsEnabled;$scopeLabel",
-                    "policyVersion" to AgeGateValidator.POLICY_VERSION,
-                    "status" to if (!analyticsEnabled && !sessionDiagnosticsEnabled) "withdrawn" else "active",
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, docPath)
-            Result.failure(e)
-        }
-    }
-
     suspend fun submitGrievanceTicket(
         category: String,
         subject: String,
@@ -233,7 +203,7 @@ class ComplianceRepository(
                     "subject" to cleanSubject,
                     "description" to cleanDesc,
                     "status" to "submitted",
-                    "slaTarget" to "Ack 24h / Resolve 15d",
+                    "slaTarget" to "Manual review",
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -250,8 +220,109 @@ class ComplianceRepository(
     suspend fun buildPersonalDataExportJson(profile: UserProfile): Result<String> {
         return try {
             val uid = requireUserId()
-            val schemesSnap = db.collection("users").document(uid).collection("saved_schemes").get().await()
-            val consentSnap = db.collection("users").document(uid).collection("consent_records").get().await()
+            val userDoc = db.collection("users").document(uid)
+            val schemesSnap = userDoc.collection("saved_schemes").get().await()
+            val consentSnap = userDoc.collection("consent_records").get().await()
+            val grievancesSnap = userDoc.collection("grievances").get().await()
+            val listingsSnap = db.collection("listings").whereEqualTo("farmerId", uid).get().await()
+            val demandsSnap = db.collection("buyer_demands").whereEqualTo("buyerId", uid).get().await()
+            val ordersSnap = db.collection("orders").whereArrayContains("participantIds", uid).get().await()
+
+            val savedSchemesArray = JSONArray().apply {
+                schemesSnap.documents.forEach { doc ->
+                    put(
+                        JSONObject().apply {
+                            put("title", doc.getString("title").orEmpty())
+                            put("category", doc.getString("category").orEmpty())
+                        }
+                    )
+                }
+            }
+
+            val listingsArray = JSONArray().apply {
+                listingsSnap.documents.forEach { doc ->
+                    put(
+                        JSONObject().apply {
+                            put("listingId", doc.id)
+                            put("cropName", doc.getString("cropName").orEmpty())
+                            put("category", doc.getString("category").orEmpty())
+                            put("variety", doc.getString("variety").orEmpty())
+                            put("stateRegion", doc.getString("stateRegion").orEmpty())
+                            put("district", doc.getString("district").orEmpty())
+                            put("mandiHub", doc.getString("mandiHub").orEmpty())
+                            put("pricePerKg", doc.getDouble("pricePerKg") ?: 0.0)
+                            put("availableKg", doc.getLong("availableKg") ?: 0L)
+                            put("minOrderKg", doc.getLong("minOrderKg") ?: 0L)
+                            put("status", doc.getString("status").orEmpty())
+                            put("organic", doc.getBoolean("organic") ?: false)
+                        }
+                    )
+                }
+            }
+
+            val demandsArray = JSONArray().apply {
+                demandsSnap.documents.forEach { doc ->
+                    put(
+                        JSONObject().apply {
+                            put("demandId", doc.id)
+                            put("cropName", doc.getString("cropName").orEmpty())
+                            put("category", doc.getString("category").orEmpty())
+                            put("requiredKg", doc.getLong("requiredKg") ?: 0L)
+                            put("targetPricePerKg", doc.getDouble("targetPricePerKg") ?: 0.0)
+                            put("stateRegion", doc.getString("stateRegion").orEmpty())
+                            put("mandiHub", doc.getString("mandiHub").orEmpty())
+                            put("notes", doc.getString("notes").orEmpty())
+                            put("status", doc.getString("status").orEmpty())
+                        }
+                    )
+                }
+            }
+
+            val ordersArray = JSONArray().apply {
+                ordersSnap.documents.forEach { doc ->
+                    val isBuyer = doc.getString("buyerId") == uid
+                    put(
+                        JSONObject().apply {
+                            put("orderId", doc.id)
+                            put("myRole", if (isBuyer) "buyer" else "farmer")
+                            put("listingId", doc.getString("listingId").orEmpty())
+                            put("cropName", doc.getString("cropName").orEmpty())
+                            put("quantityKg", doc.getLong("quantityKg") ?: 0L)
+                            put("pricePerKg", doc.getDouble("pricePerKg") ?: 0.0)
+                            put("totalAmount", doc.getDouble("totalAmount") ?: 0.0)
+                            put("orderStatus", doc.getString("orderStatus").orEmpty())
+                            if (isBuyer) {
+                                put("myName", doc.getString("buyerName").orEmpty())
+                                put("myDeliveryLocation", doc.getString("deliveryLocation").orEmpty())
+                                val rating = doc.getLong("buyerRating")
+                                if (rating != null && rating > 0L) {
+                                    put("myRatingGiven", rating)
+                                }
+                            } else {
+                                put("myName", doc.getString("farmerName").orEmpty())
+                                val phone = doc.getString("farmerPhone").orEmpty()
+                                if (phone.isNotBlank()) {
+                                    put("mySharedPhone", phone)
+                                }
+                            }
+                        }
+                    )
+                }
+            }
+
+            val grievancesArray = JSONArray().apply {
+                grievancesSnap.documents.forEach { doc ->
+                    put(
+                        JSONObject().apply {
+                            put("ticketId", doc.id)
+                            put("category", doc.getString("category").orEmpty())
+                            put("subject", doc.getString("subject").orEmpty())
+                            put("description", doc.getString("description").orEmpty())
+                            put("status", doc.getString("status").orEmpty())
+                        }
+                    )
+                }
+            }
 
             val json = JSONObject().apply {
                 put("policyVersion", AgeGateValidator.POLICY_VERSION)
@@ -264,11 +335,15 @@ class ComplianceRepository(
                 put("primaryCrops", profile.primaryCrops)
                 put("allowBuyerCalls", profile.allowBuyerCalls)
                 put("phoneNumber", profile.phoneNumber)
-                put("dobIso", profile.dobIso)
                 put("ageYears", profile.ageYears)
+                put("isAdultConfirmed", profile.isAdultConfirmed)
                 put("consentStatus", profile.consentStatus)
-                put("savedSchemesCount", schemesSnap.size())
                 put("consentProofRecordsCount", consentSnap.size())
+                put("savedSchemes", savedSchemesArray)
+                put("listings", listingsArray)
+                put("buyerDemands", demandsArray)
+                put("orders", ordersArray)
+                put("grievances", grievancesArray)
             }
             Result.success(json.toString(2))
         } catch (e: CancellationException) {
@@ -448,19 +523,33 @@ class ComplianceRepository(
                 }
             },
             {
+                runStep("Blocked users", "users/$uid/blocked_users") {
+                    val snap = userDoc.collection("blocked_users").get().await()
+                    commitChunkedDeletes(snap.documents.map { it.reference })
+                }
+            },
+            {
+                runStep("AI response reports", "users/$uid/ai_reports") {
+                    val snap = userDoc.collection("ai_reports").get().await()
+                    commitChunkedDeletes(snap.documents.map { it.reference })
+                }
+            },
+            {
                 runStep("Order history & open requests", "orders", OperationType.UPDATE) {
                     closeAndAnonymizeUserOrders(uid)
                 }
             },
             {
+                runStep("Listing photos", "listing_photos/$uid") {
+                    val folderRef = storage?.reference?.child("listing_photos/$uid")
+                    if (folderRef != null) {
+                        deleteStorageFolderRecursively(folderRef)
+                    }
+                }
+            },
+            {
                 runStep("Crop listings", "listings") {
                     val snap = db.collection("listings").whereEqualTo("farmerId", uid).get().await()
-                    snap.documents.forEach { doc ->
-                        val photoPath = doc.getString("photoStoragePath").orEmpty()
-                        if (photoPath.isNotBlank()) {
-                            runCatching { storage?.reference?.child(photoPath)?.delete()?.await() }
-                        }
-                    }
                     commitChunkedDeletes(snap.documents.map { it.reference })
                 }
             },
@@ -504,6 +593,29 @@ class ComplianceRepository(
                 errorMessage = e.localizedMessage
                     ?: "Your Firestore data was deleted, but deleting your Firebase Auth account failed."
             )
+        }
+    }
+
+    private suspend fun deleteStorageFolderRecursively(folderRef: StorageReference) {
+        val listResult = try {
+            folderRef.listAll().await()
+        } catch (e: StorageException) {
+            if (e.errorCode == StorageException.ERROR_OBJECT_NOT_FOUND) return
+            throw e
+        }
+
+        for (prefix in listResult.prefixes) {
+            deleteStorageFolderRecursively(prefix)
+        }
+
+        for (item in listResult.items) {
+            try {
+                item.delete().await()
+            } catch (e: StorageException) {
+                if (e.errorCode != StorageException.ERROR_OBJECT_NOT_FOUND) {
+                    throw e
+                }
+            }
         }
     }
 }

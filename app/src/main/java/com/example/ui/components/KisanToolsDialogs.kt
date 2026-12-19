@@ -82,7 +82,7 @@ fun ProfitCalculatorDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "Compare your 0%-fee Direct Sale earnings against traditional Mandi middleman & transport costs.",
+                    text = s.phase4.profitCalcIntro,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -90,7 +90,7 @@ fun ProfitCalculatorDialog(
                 OutlinedTextField(
                     value = quantityText,
                     onValueChange = { quantityText = it },
-                    label = { Text("Harvest Quantity (kg)") },
+                    label = { Text(s.phase4.harvestQtyKgLabel) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier
@@ -102,7 +102,7 @@ fun ProfitCalculatorDialog(
                     OutlinedTextField(
                         value = directPriceText,
                         onValueChange = { directPriceText = it },
-                        label = { Text("Direct ₹/kg") },
+                        label = { Text(s.phase4.directPriceKgLabel) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -110,7 +110,7 @@ fun ProfitCalculatorDialog(
                     OutlinedTextField(
                         value = mandiPriceText,
                         onValueChange = { mandiPriceText = it },
-                        label = { Text("Mandi ₹/kg") },
+                        label = { Text(s.phase4.mandiPriceKgLabel) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -121,7 +121,7 @@ fun ProfitCalculatorDialog(
                     OutlinedTextField(
                         value = commissionPctText,
                         onValueChange = { commissionPctText = it },
-                        label = { Text("Mandi Fee %") },
+                        label = { Text(s.phase4.mandiFeePctLabel) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -129,7 +129,7 @@ fun ProfitCalculatorDialog(
                     OutlinedTextField(
                         value = transportCostText,
                         onValueChange = { transportCostText = it },
-                        label = { Text("Transport ₹") },
+                        label = { Text(s.phase4.transportCostLabel) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -151,7 +151,7 @@ fun ProfitCalculatorDialog(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Direct Buyer Net (0% fee)", style = MaterialTheme.typography.bodySmall)
+                            Text(s.phase4.directBuyerNetLabel, style = MaterialTheme.typography.bodySmall)
                             Text(
                                 text = formatInr(directNet),
                                 style = MaterialTheme.typography.titleSmall,
@@ -163,7 +163,7 @@ fun ProfitCalculatorDialog(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Traditional Mandi Net", style = MaterialTheme.typography.bodySmall)
+                            Text(s.phase4.traditionalMandiNetLabel, style = MaterialTheme.typography.bodySmall)
                             Text(
                                 text = formatInr(mandiNet),
                                 style = MaterialTheme.typography.bodyMedium,
@@ -177,7 +177,7 @@ fun ProfitCalculatorDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Extra Farmer Gain",
+                                text = s.phase4.extraFarmerGainLabel,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold
                             )

@@ -38,10 +38,12 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Eco
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,6 +52,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -80,6 +83,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.example.R
+import com.example.data.AiErrorKind
+import com.example.i18n.AppStrings
 import com.example.i18n.LocalStrings
 import com.example.model.CropDiseaseReport
 import com.example.model.HarvestAdviceReport
@@ -100,15 +105,17 @@ fun AiAdvisorScreen(
     harvestState: AiTaskState<HarvestAdviceReport>,
     chatMessages: List<ChatMessage>,
     chatStreamingText: String?,
-    chatError: String?,
+    chatError: AiErrorKind?,
     onAnalyzeDisease: (cropName: String, region: String, symptoms: String, bitmap: Bitmap?) -> Unit,
     onAnalyzeHarvest: (cropName: String, growthStage: String, region: String, weather: String) -> Unit,
     onSendChat: (question: String, region: String, roleLabel: String) -> Unit,
     onRetryChat: () -> Unit,
-    onClearChat: () -> Unit
+    onClearChat: () -> Unit,
+    onReportAiResponse: (feature: String, reason: String) -> Unit = { _, _ -> }
 ) {
     val s = LocalStrings.current
     var selectedMode by remember { mutableIntStateOf(initialMode) }
+    var pendingReportFeature by remember { mutableStateOf<String?>(null) }
     val tabs = listOf(s.tabCropDoctor, s.tabHarvestPrice, s.tabKisanChat)
 
     LaunchedEffect(initialMode, navigationTick) {
@@ -195,13 +202,15 @@ fun AiAdvisorScreen(
             0 -> CropDoctorPane(
                 region = profile.stateRegion,
                 diseaseState = diseaseState,
-                onAnalyze = onAnalyzeDisease
+                onAnalyze = onAnalyzeDisease,
+                onReportResponse = { pendingReportFeature = "disease" }
             )
 
             1 -> HarvestAdvisorPane(
                 region = profile.stateRegion,
                 harvestState = harvestState,
-                onAnalyze = onAnalyzeHarvest
+                onAnalyze = onAnalyzeHarvest,
+                onReportResponse = { pendingReportFeature = "harvest" }
             )
 
             2 -> KisanChatPane(
@@ -211,9 +220,20 @@ fun AiAdvisorScreen(
                 streamingText = chatStreamingText,
                 error = chatError,
                 onSend = { q -> onSendChat(q, profile.stateRegion, profile.roleEnum().label) },
-                onRetry = onRetryChat
+                onRetry = onRetryChat,
+                onReportResponse = { pendingReportFeature = "chat" }
             )
         }
+    }
+
+    pendingReportFeature?.let { feature ->
+        ReportAiResponseDialog(
+            onDismiss = { pendingReportFeature = null },
+            onSubmit = { reason ->
+                onReportAiResponse(feature, reason)
+                pendingReportFeature = null
+            }
+        )
     }
 }
 
@@ -221,7 +241,8 @@ fun AiAdvisorScreen(
 private fun CropDoctorPane(
     region: String,
     diseaseState: AiTaskState<CropDiseaseReport>,
-    onAnalyze: (cropName: String, region: String, symptoms: String, bitmap: Bitmap?) -> Unit
+    onAnalyze: (cropName: String, region: String, symptoms: String, bitmap: Bitmap?) -> Unit,
+    onReportResponse: () -> Unit
 ) {
     val s = LocalStrings.current
     val context = LocalContext.current
@@ -281,7 +302,7 @@ private fun CropDoctorPane(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Filled.BugReport, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("Crop Disease & Pest Diagnosis", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(s.phase4.diseaseDiagnosisTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
 
                     Box(
@@ -325,8 +346,8 @@ private fun CropDoctorPane(
                     OutlinedTextField(
                         value = cropName,
                         onValueChange = { cropName = it },
-                        label = { Text("Crop Name") },
-                        placeholder = { Text("e.g. Tomato, Wheat, Rice, Cotton") },
+                        label = { Text(s.phase4.diseaseCropNameLabel) },
+                        placeholder = { Text(s.phase4.diseaseCropPlaceholder) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -334,8 +355,8 @@ private fun CropDoctorPane(
                     OutlinedTextField(
                         value = symptoms,
                         onValueChange = { symptoms = it },
-                        label = { Text("Describe Leaf Spots, Insects, or Wilting") },
-                        placeholder = { Text("e.g. Yellowing lower leaves with brown circular spots") },
+                        label = { Text(s.phase4.diseaseSymptomsLabel) },
+                        placeholder = { Text(s.phase4.diseaseSymptomsPlaceholder) },
                         minLines = 2,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -369,7 +390,7 @@ private fun CropDoctorPane(
             when (diseaseState) {
                 is AiTaskState.Error -> {
                     AiErrorCard(
-                        message = diseaseState.message,
+                        message = aiErrorMessage(diseaseState.errorKind, s),
                         retryLabel = s.retryBtn,
                         onRetry = { onAnalyze(cropName, region, symptoms, selectedBitmap) }
                     )
@@ -420,6 +441,11 @@ private fun CropDoctorPane(
                             BulletSection("Organic & Low-Cost Remedies", r.organicTreatment)
                             BulletSection("Targeted Treatment Options", r.chemicalTreatment)
                             BulletSection("Preventive Steps", r.preventiveSteps)
+                            ReportAiResponseRow(
+                                label = s.reportAiResponseBtn,
+                                testTag = "report_ai_disease_button",
+                                onClick = onReportResponse
+                            )
                         }
                     }
                 }
@@ -434,7 +460,8 @@ private fun CropDoctorPane(
 private fun HarvestAdvisorPane(
     region: String,
     harvestState: AiTaskState<HarvestAdviceReport>,
-    onAnalyze: (cropName: String, growthStage: String, region: String, weather: String) -> Unit
+    onAnalyze: (cropName: String, growthStage: String, region: String, weather: String) -> Unit,
+    onReportResponse: () -> Unit
 ) {
     val s = LocalStrings.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -466,14 +493,14 @@ private fun HarvestAdvisorPane(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Filled.Schedule, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-                        Text("Optimal Harvest & Wholesale Price Planner", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(s.phase4.harvestPlannerTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
 
                     OutlinedTextField(
                         value = cropName,
                         onValueChange = { cropName = it },
-                        label = { Text("Crop & Variety *") },
-                        placeholder = { Text("e.g. Sharbati Wheat, Nashik Red Onion") },
+                        label = { Text(s.phase4.harvestCropVarietyLabel) },
+                        placeholder = { Text(s.phase4.harvestCropPlaceholder) },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -483,8 +510,8 @@ private fun HarvestAdvisorPane(
                     OutlinedTextField(
                         value = growthStage,
                         onValueChange = { growthStage = it },
-                        label = { Text("Days Since Sowing / Current Stage *") },
-                        placeholder = { Text("e.g. 110 days, grains turning golden") },
+                        label = { Text(s.phase4.harvestStageLabel) },
+                        placeholder = { Text(s.phase4.harvestStagePlaceholder) },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -494,8 +521,8 @@ private fun HarvestAdvisorPane(
                     OutlinedTextField(
                         value = soilAndWeather,
                         onValueChange = { soilAndWeather = it },
-                        label = { Text("Local Weather / Moisture Notes") },
-                        placeholder = { Text("e.g. Dry sunny week ahead, irrigated last week") },
+                        label = { Text(s.phase4.harvestWeatherLabel) },
+                        placeholder = { Text(s.phase4.harvestWeatherPlaceholder) },
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -513,7 +540,7 @@ private fun HarvestAdvisorPane(
                         if (harvestState is AiTaskState.Loading) {
                             CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Calculating Harvest & Market Window...")
+                            Text(s.phase4.calculatingHarvestWindowLabel)
                         } else {
                             Icon(Icons.Filled.Storefront, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
@@ -526,7 +553,7 @@ private fun HarvestAdvisorPane(
             when (harvestState) {
                 is AiTaskState.Error -> {
                     AiErrorCard(
-                        message = harvestState.message,
+                        message = aiErrorMessage(harvestState.errorKind, s),
                         retryLabel = s.retryBtn,
                         onRetry = { onAnalyze(cropName, growthStage, region, soilAndWeather) }
                     )
@@ -548,11 +575,11 @@ private fun HarvestAdvisorPane(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
-                                    Text("Optimal Harvest Window", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                    Text(s.phase4.optimalHarvestWindowLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                                     Text(r.optimalHarvestWindow, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                     if (r.estimatedFairPriceRange.isNotBlank()) {
                                         Spacer(modifier = Modifier.height(6.dp))
-                                        Text("Fair Price Benchmark: ${r.estimatedFairPriceRange}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                        Text(s.phase4.fairPriceBenchmarkLabel(r.estimatedFairPriceRange), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                                     }
                                 }
                             }
@@ -566,11 +593,16 @@ private fun HarvestAdvisorPane(
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(modifier = Modifier.padding(10.dp)) {
-                                        Text("Direct Buyer Pitch", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                        Text(s.phase4.directBuyerPitchLabel, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                                         Text(r.directBuyerPitch, style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
                             }
+                            ReportAiResponseRow(
+                                label = s.reportAiResponseBtn,
+                                testTag = "report_ai_harvest_button",
+                                onClick = onReportResponse
+                            )
                         }
                     }
                 }
@@ -587,9 +619,10 @@ private fun KisanChatPane(
     roleLabel: String,
     messages: List<ChatMessage>,
     streamingText: String?,
-    error: String?,
+    error: AiErrorKind?,
     onSend: (String) -> Unit,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    onReportResponse: () -> Unit
 ) {
     val s = LocalStrings.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -650,7 +683,7 @@ private fun KisanChatPane(
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Icon(Icons.Filled.Eco, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                Text("Ask Kisan Mitra AI Anything", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text(s.phase4.askAiAnythingTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             }
                             Text(
                                 text = "Tailored for $roleLabel in $region. Tap a topic below or type your own question:",
@@ -671,14 +704,21 @@ private fun KisanChatPane(
             }
 
             items(messages) { msg ->
-                ChatBubble(isUser = msg.isUser, text = msg.text)
+                ChatBubble(
+                    isUser = msg.isUser,
+                    text = msg.text,
+                    reportLabel = s.reportAiResponseBtn,
+                    onReport = if (!msg.isUser) onReportResponse else null
+                )
             }
 
             if (streamingText != null) {
                 item {
                     ChatBubble(
                         isUser = false,
-                        text = streamingText.ifEmpty { "Thinking..." }
+                        text = streamingText.ifEmpty { "Thinking..." },
+                        reportLabel = s.reportAiResponseBtn,
+                        onReport = null
                     )
                 }
             }
@@ -692,7 +732,7 @@ private fun KisanChatPane(
             if (error != null) {
                 item {
                     AiErrorCard(
-                        message = error,
+                        message = aiErrorMessage(error, s),
                         retryLabel = s.retryBtn,
                         onRetry = onRetry
                     )
@@ -783,10 +823,15 @@ private fun AiErrorCard(
 }
 
 @Composable
-private fun ChatBubble(isUser: Boolean, text: String) {
-    Row(
+private fun ChatBubble(
+    isUser: Boolean,
+    text: String,
+    reportLabel: String,
+    onReport: (() -> Unit)? = null
+) {
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
+        horizontalAlignment = if (isUser) Alignment.End else Alignment.Start
     ) {
         Surface(
             color = if (isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
@@ -801,7 +846,124 @@ private fun ChatBubble(isUser: Boolean, text: String) {
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
             )
         }
+        if (!isUser && onReport != null) {
+            ReportAiResponseRow(
+                label = reportLabel,
+                testTag = "report_ai_chat_button",
+                onClick = onReport
+            )
+        }
     }
+}
+
+@Composable
+private fun ReportAiResponseRow(
+    label: String,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Start
+    ) {
+        TextButton(
+            onClick = onClick,
+            modifier = Modifier.testTag(testTag)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Flag,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReportAiResponseDialog(
+    onDismiss: () -> Unit,
+    onSubmit: (String) -> Unit
+) {
+    val s = LocalStrings.current
+    val reasons = listOf(
+        s.reportAiReasonInaccurate,
+        s.reportAiReasonUnsafeDose,
+        s.reportAiReasonIrrelevant,
+        s.reportAiReasonOther
+    )
+    var selectedReason by remember { mutableStateOf(reasons.first()) }
+    var customNote by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(s.reportAiDialogTitle) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(s.reportAiReasonLabel, style = MaterialTheme.typography.bodySmall)
+                reasons.forEach { reason ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        RadioButton(
+                            selected = selectedReason == reason,
+                            onClick = { selectedReason = reason }
+                        )
+                        Text(
+                            text = reason,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = customNote,
+                    onValueChange = { if (it.length <= 200) customNote = it },
+                    label = { Text(s.reportAiCustomNoteLabel) },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 3
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val combined = if (customNote.isNotBlank()) {
+                        "$selectedReason: ${customNote.trim()}"
+                    } else {
+                        selectedReason
+                    }.take(300)
+                    onSubmit(combined)
+                },
+                modifier = Modifier.testTag("confirm_report_ai_button")
+            ) {
+                Text(s.submitReportBtn)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(s.cancel)
+            }
+        }
+    )
+}
+
+private fun aiErrorMessage(kind: AiErrorKind, s: AppStrings): String = when (kind) {
+    AiErrorKind.TIMEOUT -> s.aiErrorTimeout
+    AiErrorKind.NO_INTERNET -> s.aiErrorNoInternet
+    AiErrorKind.APP_CHECK_FAILED -> s.aiErrorAppCheck
+    AiErrorKind.RATE_LIMIT -> s.aiErrorRateLimit
+    AiErrorKind.EMPTY_RESPONSE -> s.aiErrorEmpty
+    AiErrorKind.MISSING_DISEASE_INPUT -> s.aiErrorMissingDiseaseInput
+    AiErrorKind.MISSING_HARVEST_INPUT -> s.aiErrorMissingHarvestInput
+    AiErrorKind.GENERIC -> s.aiErrorGeneric
 }
 
 @Composable

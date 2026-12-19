@@ -32,11 +32,14 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Agriculture
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Eco
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PauseCircleOutline
 import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material.icons.filled.Search
@@ -48,6 +51,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -90,11 +94,13 @@ import com.example.data.SchemesAndMandiCatalog
 import com.example.i18n.LocalStrings
 import com.example.model.BuyerDemand
 import com.example.model.CropListing
+import com.example.model.FarmerRatingStats
 import com.example.model.MandiHubInfo
 import com.example.model.UserProfile
 import com.example.model.UserRole
 import com.example.ui.components.BotanicalEmptyState
 import com.example.ui.components.DirectTradePill
+import com.example.ui.components.FarmerRatingBadge
 import com.example.ui.components.KisanCard
 import com.example.ui.components.OrganicTag
 import com.example.ui.components.ProfitCalculatorDialog
@@ -114,6 +120,7 @@ fun MarketplaceScreen(
     myListings: List<CropListing>,
     openDemands: List<BuyerDemand>,
     myDemands: List<BuyerDemand>,
+    farmerRatingStats: Map<String, FarmerRatingStats> = emptyMap(),
     isSaving: Boolean,
     openSellCropTick: Int = 0,
     onCreateListing: (CropListing, Uri?, () -> Unit) -> Unit,
@@ -123,7 +130,11 @@ fun MarketplaceScreen(
     onCreateDemand: (BuyerDemand, () -> Unit) -> Unit,
     onCloseDemand: (String) -> Unit,
     onStartCheckout: (CropListing) -> Unit,
-    onAskAiForMandi: (MandiHubInfo) -> Unit
+    onAskAiForMandi: (MandiHubInfo) -> Unit,
+    onReportListing: (CropListing) -> Unit = {},
+    onReportDemand: (BuyerDemand) -> Unit = {},
+    onReportUser: (userId: String, userName: String) -> Unit = { _, _ -> },
+    onBlockUser: (userId: String, userName: String) -> Unit = { _, _ -> }
 ) {
     val s = LocalStrings.current
     val isFarmer = profile.roleEnum() == UserRole.FARMER
@@ -310,6 +321,7 @@ fun MarketplaceScreen(
                     profile = profile,
                     activeListings = activeListings,
                     myListings = myListings,
+                    farmerRatingStats = farmerRatingStats,
                     searchQuery = searchQuery,
                     selectedCategory = selectedCategory,
                     organicOnly = organicOnly,
@@ -318,7 +330,10 @@ fun MarketplaceScreen(
                     onEditListing = { editingListing = it },
                     onDeleteListing = onDeleteListing,
                     onStartCheckout = onStartCheckout,
-                    onOpenCreate = { showCreateListingDialog = true }
+                    onOpenCreate = { showCreateListingDialog = true },
+                    onReportListing = onReportListing,
+                    onReportUser = onReportUser,
+                    onBlockUser = onBlockUser
                 )
 
                 1 -> BuyerDemandsTab(
@@ -329,7 +344,10 @@ fun MarketplaceScreen(
                     selectedCategory = selectedCategory,
                     onCloseDemand = onCloseDemand,
                     onOpenCreateDemand = { showCreateDemandDialog = true },
-                    onOfferHarvest = { showCreateListingDialog = true }
+                    onOfferHarvest = { showCreateListingDialog = true },
+                    onReportDemand = onReportDemand,
+                    onReportUser = onReportUser,
+                    onBlockUser = onBlockUser
                 )
 
                 2 -> MandiHubsTab(
@@ -387,6 +405,7 @@ private fun DirectCropsTab(
     profile: UserProfile,
     activeListings: List<CropListing>,
     myListings: List<CropListing>,
+    farmerRatingStats: Map<String, FarmerRatingStats>,
     searchQuery: String,
     selectedCategory: String,
     organicOnly: Boolean,
@@ -395,7 +414,10 @@ private fun DirectCropsTab(
     onEditListing: (CropListing) -> Unit,
     onDeleteListing: (String) -> Unit,
     onStartCheckout: (CropListing) -> Unit,
-    onOpenCreate: () -> Unit
+    onOpenCreate: () -> Unit,
+    onReportListing: (CropListing) -> Unit,
+    onReportUser: (userId: String, userName: String) -> Unit,
+    onBlockUser: (userId: String, userName: String) -> Unit
 ) {
     val combined = remember(activeListings, myListings, searchQuery, selectedCategory, organicOnly, sortMode) {
         val merged = (myListings + activeListings).distinctBy { it.id }
@@ -443,13 +465,17 @@ private fun DirectCropsTab(
                 CropListingCard(
                     listing = listing,
                     isMine = isMine,
+                    farmerStats = farmerRatingStats[listing.farmerId],
                     onEdit = { onEditListing(listing) },
                     onPauseResume = {
                         val next = if (listing.status == "active") "paused" else "active"
                         onUpdateStatus(listing.id, next)
                     },
                     onDelete = { onDeleteListing(listing.id) },
-                    onBuyClick = { onStartCheckout(listing) }
+                    onBuyClick = { onStartCheckout(listing) },
+                    onReportListing = { onReportListing(listing) },
+                    onReportUser = { onReportUser(listing.farmerId, listing.farmerName) },
+                    onBlockUser = { onBlockUser(listing.farmerId, listing.farmerName) }
                 )
             }
         }
@@ -460,11 +486,17 @@ private fun DirectCropsTab(
 private fun CropListingCard(
     listing: CropListing,
     isMine: Boolean,
+    farmerStats: FarmerRatingStats?,
     onEdit: () -> Unit,
     onPauseResume: () -> Unit,
     onDelete: () -> Unit,
-    onBuyClick: () -> Unit
+    onBuyClick: () -> Unit,
+    onReportListing: () -> Unit,
+    onReportUser: () -> Unit,
+    onBlockUser: () -> Unit
 ) {
+    val s = LocalStrings.current
+    var showOverflowMenu by remember(listing.id) { mutableStateOf(false) }
     KisanCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -511,17 +543,71 @@ private fun CropListingCard(
                     )
                 }
 
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = RoundedCornerShape(12.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = "${formatInr(listing.pricePerKg)}/kg",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(
+                            text = "${formatInr(listing.pricePerKg)}/kg",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                    if (!isMine) {
+                        Box {
+                            IconButton(
+                                onClick = { showOverflowMenu = true },
+                                modifier = Modifier.testTag("listing_more_${listing.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.MoreVert,
+                                    contentDescription = s.moreActionsDesc,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showOverflowMenu,
+                                onDismissRequest = { showOverflowMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(s.reportListingAction) },
+                                    leadingIcon = { Icon(Icons.Filled.Flag, contentDescription = null) },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onReportListing()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(s.reportUserAction) },
+                                    leadingIcon = { Icon(Icons.Filled.Flag, contentDescription = null) },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onReportUser()
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(s.blockUserAction) },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Filled.Block,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                    },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        onBlockUser()
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -546,13 +632,25 @@ private fun CropListingCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Farmer: ${listing.farmerName}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f, fill = false)
+                ) {
+                    Text(
+                        text = "Farmer: ${listing.farmerName}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FarmerRatingBadge(
+                        stats = farmerStats,
+                        modifier = Modifier.testTag("farmer_rating_badge_${listing.farmerId}")
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Available: ${listing.availableKg} kg (Min ${listing.minOrderKg} kg)",
                     style = MaterialTheme.typography.bodySmall,
@@ -648,8 +746,12 @@ private fun BuyerDemandsTab(
     selectedCategory: String,
     onCloseDemand: (String) -> Unit,
     onOpenCreateDemand: () -> Unit,
-    onOfferHarvest: () -> Unit
+    onOfferHarvest: () -> Unit,
+    onReportDemand: (BuyerDemand) -> Unit,
+    onReportUser: (userId: String, userName: String) -> Unit,
+    onBlockUser: (userId: String, userName: String) -> Unit
 ) {
+    val s = LocalStrings.current
     val isFarmer = profile.roleEnum() == UserRole.FARMER
     val combined = remember(openDemands, myDemands, searchQuery, selectedCategory) {
         (myDemands + openDemands).distinctBy { it.id }.filter { demand ->
@@ -686,6 +788,7 @@ private fun BuyerDemandsTab(
         } else {
             items(combined, key = { it.id }) { demand ->
                 val isMine = demand.buyerId == profile.userId
+                var showDemandMenu by remember(demand.id) { mutableStateOf(false) }
                 ElevatedCard(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -710,17 +813,71 @@ private fun BuyerDemandsTab(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Surface(
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                shape = RoundedCornerShape(10.dp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text(
-                                    text = "Target ${formatInr(demand.targetPricePerKg)}/kg",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text(
+                                        text = "Target ${formatInr(demand.targetPricePerKg)}/kg",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                                if (!isMine) {
+                                    Box {
+                                        IconButton(
+                                            onClick = { showDemandMenu = true },
+                                            modifier = Modifier.testTag("demand_more_${demand.id}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.MoreVert,
+                                                contentDescription = s.moreActionsDesc,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        DropdownMenu(
+                                            expanded = showDemandMenu,
+                                            onDismissRequest = { showDemandMenu = false }
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = { Text(s.reportDemandAction) },
+                                                leadingIcon = { Icon(Icons.Filled.Flag, contentDescription = null) },
+                                                onClick = {
+                                                    showDemandMenu = false
+                                                    onReportDemand(demand)
+                                                }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(s.reportUserAction) },
+                                                leadingIcon = { Icon(Icons.Filled.Flag, contentDescription = null) },
+                                                onClick = {
+                                                    showDemandMenu = false
+                                                    onReportUser(demand.buyerId, demand.buyerName)
+                                                }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(s.blockUserAction) },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        Icons.Filled.Block,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.error
+                                                    )
+                                                },
+                                                onClick = {
+                                                    showDemandMenu = false
+                                                    onBlockUser(demand.buyerId, demand.buyerName)
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                         Spacer(modifier = Modifier.height(8.dp))
@@ -740,7 +897,7 @@ private fun BuyerDemandsTab(
                         Spacer(modifier = Modifier.height(10.dp))
                         if (isMine && demand.status == "open") {
                             OutlinedButton(onClick = { onCloseDemand(demand.id) }) {
-                                Text("Close Requirement")
+                                Text(LocalStrings.current.phase4.closeRequirementBtn)
                             }
                         } else if (isFarmer && demand.status == "open") {
                             Button(onClick = onOfferHarvest) {
@@ -976,8 +1133,8 @@ private fun SellCropThreeStepDialog(
                         OutlinedTextField(
                             value = cropName,
                             onValueChange = { cropName = it },
-                            label = { Text("Crop Name *") },
-                            placeholder = { Text("e.g. Sharbati Wheat, Red Onion") },
+                            label = { Text(s.phase4.cropNameRequiredLabel) },
+                            placeholder = { Text(s.phase4.cropNamePlaceholder) },
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -992,7 +1149,7 @@ private fun SellCropThreeStepDialog(
                                 value = category,
                                 onValueChange = {},
                                 readOnly = true,
-                                label = { Text("Category") },
+                                label = { Text(s.phase4.categoryLabel) },
                                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = catExpanded) },
                                 modifier = Modifier
                                     .menuAnchor(MenuAnchorType.PrimaryNotEditable)
@@ -1014,8 +1171,8 @@ private fun SellCropThreeStepDialog(
                         OutlinedTextField(
                             value = variety,
                             onValueChange = { variety = it },
-                            label = { Text("Variety / Breed") },
-                            placeholder = { Text("e.g. Desi, Organic Lokwan") },
+                            label = { Text(s.phase4.varietyBreedLabel) },
+                            placeholder = { Text(s.phase4.varietyPlaceholder) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -1024,14 +1181,14 @@ private fun SellCropThreeStepDialog(
                             OutlinedTextField(
                                 value = qualityGrade,
                                 onValueChange = { qualityGrade = it },
-                                label = { Text("Grade") },
+                                label = { Text(s.phase4.gradeLabel) },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
                             OutlinedTextField(
                                 value = harvestWindow,
                                 onValueChange = { harvestWindow = it },
-                                label = { Text("Harvest Status") },
+                                label = { Text(s.phase4.harvestStatusLabel) },
                                 singleLine = true,
                                 modifier = Modifier.weight(1f)
                             )
@@ -1039,7 +1196,7 @@ private fun SellCropThreeStepDialog(
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(checked = organic, onCheckedChange = { organic = it })
-                            Text("Organically Grown", style = MaterialTheme.typography.bodyMedium)
+                            Text(s.phase4.organicallyGrownLabel, style = MaterialTheme.typography.bodyMedium)
                         }
                     }
 
@@ -1048,7 +1205,7 @@ private fun SellCropThreeStepDialog(
                             OutlinedTextField(
                                 value = priceText,
                                 onValueChange = { priceText = it },
-                                label = { Text("₹ / kg *") },
+                                label = { Text(s.phase4.pricePerKgRequiredLabel) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 singleLine = true,
                                 modifier = Modifier
@@ -1058,7 +1215,7 @@ private fun SellCropThreeStepDialog(
                             OutlinedTextField(
                                 value = availableText,
                                 onValueChange = { availableText = it },
-                                label = { Text("Total kg *") },
+                                label = { Text(s.phase4.totalKgRequiredLabel) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
                                 modifier = Modifier
@@ -1070,7 +1227,7 @@ private fun SellCropThreeStepDialog(
                         OutlinedTextField(
                             value = minOrderText,
                             onValueChange = { minOrderText = it },
-                            label = { Text("Min Order kg") },
+                            label = { Text(s.phase4.minOrderKgLabel) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
@@ -1079,7 +1236,7 @@ private fun SellCropThreeStepDialog(
                         OutlinedTextField(
                             value = mandiHub,
                             onValueChange = { mandiHub = it },
-                            label = { Text("Nearest Mandi Hub *") },
+                            label = { Text(s.phase4.nearestMandiHubRequiredLabel) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -1262,16 +1419,17 @@ private fun CreateDemandDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Post Wholesale Buyer Requirement") },
+        title = { Text(LocalStrings.current.phase4.postBuyerRequirementTitle) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                val p4 = LocalStrings.current.phase4
                 OutlinedTextField(
                     value = cropName,
                     onValueChange = { cropName = it },
-                    label = { Text("Crop Needed *") },
+                    label = { Text(p4.cropNeededRequiredLabel) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1283,7 +1441,7 @@ private fun CreateDemandDialog(
                         value = category,
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text("Category") },
+                        label = { Text(p4.categoryLabel) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = catExpanded) },
                         modifier = Modifier
                             .menuAnchor(MenuAnchorType.PrimaryNotEditable)
@@ -1299,7 +1457,7 @@ private fun CreateDemandDialog(
                     OutlinedTextField(
                         value = requiredKgText,
                         onValueChange = { requiredKgText = it },
-                        label = { Text("Needed kg *") },
+                        label = { Text(p4.neededKgRequiredLabel) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -1307,7 +1465,7 @@ private fun CreateDemandDialog(
                     OutlinedTextField(
                         value = targetPriceText,
                         onValueChange = { targetPriceText = it },
-                        label = { Text("Offer ₹/kg *") },
+                        label = { Text(p4.offerPriceKgRequiredLabel) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         singleLine = true,
                         modifier = Modifier.weight(1f)
@@ -1316,14 +1474,14 @@ private fun CreateDemandDialog(
                 OutlinedTextField(
                     value = mandiHub,
                     onValueChange = { mandiHub = it },
-                    label = { Text("Delivery Mandi / City *") },
+                    label = { Text(p4.deliveryMandiCityRequiredLabel) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("Quality / Packing Notes") },
+                    label = { Text(p4.qualityPackingNotesLabel) },
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (errorMsg != null) {
@@ -1332,13 +1490,14 @@ private fun CreateDemandDialog(
             }
         },
         confirmButton = {
+            val p4 = LocalStrings.current.phase4
             Button(
                 enabled = !isSaving,
                 onClick = {
                     val qty = requiredKgText.toLongOrNull()
                     val price = targetPriceText.toDoubleOrNull()
                     if (cropName.trim().length < 2 || qty == null || qty < 1 || price == null || price <= 0) {
-                        errorMsg = "Enter crop name, quantity in kg, and offer price."
+                        errorMsg = p4.buyerReqValidationError
                     } else {
                         errorMsg = null
                         onSubmit(
@@ -1358,7 +1517,7 @@ private fun CreateDemandDialog(
                     }
                 }
             ) {
-                Text(if (isSaving) "Posting..." else "Post Requirement")
+                Text(if (isSaving) p4.postingLabel else p4.postRequirementBtn)
             }
         },
         dismissButton = {
@@ -1388,7 +1547,7 @@ private fun EditListingDialog(
                 OutlinedTextField(
                     value = priceText,
                     onValueChange = { priceText = it },
-                    label = { Text("Price (₹ / kg) *") },
+                    label = { Text(s.phase4.priceKgEditRequiredLabel) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -1396,7 +1555,7 @@ private fun EditListingDialog(
                 OutlinedTextField(
                     value = availableText,
                     onValueChange = { availableText = it },
-                    label = { Text("Available Stock (kg) *") },
+                    label = { Text(s.phase4.availableStockKgRequiredLabel) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -1405,7 +1564,7 @@ private fun EditListingDialog(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf("active" to "Active", "paused" to "Paused", "sold_out" to s.markSoldOutBtn).forEach { (key, label) ->
+                    listOf("active" to s.phase4.statusActiveLabel, "paused" to s.phase4.statusPausedLabel, "sold_out" to s.markSoldOutBtn).forEach { (key, label) ->
                         FilterChip(
                             selected = status == key,
                             onClick = { status = key },

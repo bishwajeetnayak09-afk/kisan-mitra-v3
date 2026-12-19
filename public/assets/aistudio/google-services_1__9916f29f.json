@@ -96,14 +96,6 @@
           }
         },
         {
-          "client_id": "574422137054-sv3n5h3tmuoqluiee6uqkpq90lpcho3f.apps.googleusercontent.com",
-          "client_type": 1,
-          "android_info": {
-            "package_name": "com.bishwajeetnayak.kisanmitra",
-            "certificate_hash": "cb2874e44b3ef7ad76a0baab62f1a2557b8a9486"
-          }
-        },
-        {
           "client_id": "574422137054-ne72pkqvkjrnkqo23e9tagv1c2onuugj.apps.googleusercontent.com",
           "client_type": 3
         }

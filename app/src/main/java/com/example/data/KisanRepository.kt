@@ -6,13 +6,20 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.util.Log
 import com.example.firebase.OperationType
 import com.example.firebase.handleFirestoreError
+import com.example.model.BlockedUser
 import com.example.model.BuyerDemand
 import com.example.model.CropListing
+import com.example.model.FarmerRatingStats
+import com.example.model.ListingCreateOutcome
 import com.example.model.OrderTransaction
+import com.example.model.ReportReasonCode
+import com.example.model.ReportTargetType
 import com.example.model.SavedScheme
 import com.example.model.UserProfile
+import com.example.model.computeUpdatedFarmerRatingStats
 import com.example.model.isValidPhoneNumber
 import com.example.model.normalizePhoneNumber
 import com.google.firebase.Firebase
@@ -51,12 +58,22 @@ fun computeRestoredListingState(
     return ListingStockUpdate(availableKg = restoredKg, status = nextStatus)
 }
 
+fun buildRequestedOrderId(buyerId: String, listingId: String): String {
+    require(buyerId.isNotBlank()) { "Buyer ID is required." }
+    require(listingId.isNotBlank()) { "Listing ID is required." }
+    return "${buyerId.trim()}_${listingId.trim()}"
+}
+
 class KisanRepository(
     private val db: FirebaseFirestore,
     private val auth: FirebaseAuth = Firebase.auth,
     private val storage: FirebaseStorage? = null,
     private val appContext: Context? = null
 ) {
+
+    private companion object {
+        const val TAG = "KisanRepository"
+    }
 
     private fun requireUserId(): String {
         return auth.currentUser?.uid?.takeIf { it.isNotBlank() }
@@ -166,9 +183,9 @@ class KisanRepository(
                     "farmOrBusinessName" to cleanOrg,
                     "allowBuyerCalls" to allowBuyerCalls,
                     "phoneNumber" to normalizedPhone,
-                    "dobIso" to ageResult.normalizedDobIso,
                     "ageYears" to ageResult.ageYears,
-                    "consentStatus" to "verified_adult",
+                    "isAdultConfirmed" to true,
+                    "consentStatus" to "self_declared_adult",
                     "consentPolicyVersion" to com.example.compliance.AgeGateValidator.POLICY_VERSION,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
@@ -180,9 +197,9 @@ class KisanRepository(
                 val consentPayload = mapOf(
                     "userId" to uid,
                     "subjectType" to "adult",
-                    "dobIso" to ageResult.normalizedDobIso,
                     "ageYearsAtConsent" to ageResult.ageYears,
-                    "verificationMethod" to "self_attested_dob",
+                    "isAdultConfirmed" to true,
+                    "verificationMethod" to "self_declared_18_plus",
                     "consentScope" to "account_onboarding_and_marketplace",
                     "policyVersion" to com.example.compliance.AgeGateValidator.POLICY_VERSION,
                     "status" to "active",
@@ -338,7 +355,7 @@ class KisanRepository(
         stream.toByteArray()
     }
 
-    suspend fun createCropListing(listing: CropListing, photoUri: Uri? = null): Result<Unit> {
+    suspend fun createCropListing(listing: CropListing, photoUri: Uri? = null): Result<ListingCreateOutcome> {
         var docPath = "listings"
         var uploadedStoragePath: String? = null
         return try {
@@ -366,16 +383,34 @@ class KisanRepository(
 
             var photoUrl = ""
             var photoStoragePath = ""
+            var photoUploaded = false
+            var photoFallbackUsed = false
             if (photoUri != null) {
-                val activeStorage = checkNotNull(storage) { "Firebase Storage is not initialized." }
-                val jpegBytes = encodeCompressedJpeg(photoUri)
-                val targetPath = "listing_photos/$uid/${docRef.id}/crop.jpg"
-                val ref = activeStorage.reference.child(targetPath)
-                val meta = storageMetadata { contentType = "image/jpeg" }
-                ref.putBytes(jpegBytes, meta).await()
-                uploadedStoragePath = targetPath
-                photoUrl = ref.downloadUrl.await().toString()
-                photoStoragePath = targetPath
+                try {
+                    val activeStorage = checkNotNull(storage) { "Firebase Storage is unavailable on this plan." }
+                    val jpegBytes = encodeCompressedJpeg(photoUri)
+                    val targetPath = "listing_photos/$uid/${docRef.id}/crop.jpg"
+                    val ref = activeStorage.reference.child(targetPath)
+                    val meta = storageMetadata { contentType = "image/jpeg" }
+                    ref.putBytes(jpegBytes, meta).await()
+                    uploadedStoragePath = targetPath
+                    photoUrl = ref.downloadUrl.await().toString()
+                    photoStoragePath = targetPath
+                    photoUploaded = true
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Crop photo upload unavailable (publishing listing without photo)", e)
+                    val partialPath = uploadedStoragePath
+                    if (!partialPath.isNullOrBlank()) {
+                        runCatching { storage?.reference?.child(partialPath)?.delete()?.await() }
+                        uploadedStoragePath = null
+                    }
+                    photoUrl = ""
+                    photoStoragePath = ""
+                    photoUploaded = false
+                    photoFallbackUsed = true
+                }
             }
 
             val payload = mutableMapOf<String, Any>(
@@ -402,7 +437,14 @@ class KisanRepository(
                 payload["photoStoragePath"] = photoStoragePath
             }
             docRef.set(payload).await()
-            Result.success(Unit)
+            Result.success(
+                ListingCreateOutcome(
+                    listingId = docRef.id,
+                    photoRequested = photoUri != null,
+                    photoUploaded = photoUploaded,
+                    photoFallbackUsed = photoFallbackUsed
+                )
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -630,7 +672,8 @@ class KisanRepository(
             require(cleanDelivery.length >= 2) { "Delivery location or Mandi is required." }
 
             val totalAmount = quantityKg * listing.pricePerKg
-            val docRef = db.collection("orders").document()
+            val orderId = buildRequestedOrderId(uid, listing.id)
+            val docRef = db.collection("orders").document(orderId)
             docPath = docRef.path
 
             val payload = mapOf(
@@ -670,6 +713,18 @@ class KisanRepository(
             )
         } catch (e: CancellationException) {
             throw e
+        } catch (e: FirebaseFirestoreException) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            val friendly = if (e.code == FirebaseFirestoreException.Code.ALREADY_EXISTS ||
+                e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
+            ) {
+                IllegalStateException(
+                    "Unable to place this order request. You may already have an order for this listing, or your profile role must be set to Buyer."
+                )
+            } else {
+                e
+            }
+            Result.failure(friendly)
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, docPath)
             Result.failure(e)
@@ -908,6 +963,295 @@ class KisanRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    // --- STAGE 1 TRUST & SAFETY: FARMER RATINGS, REPORTS & BLOCKING ---
+
+    fun observeFarmerRatingStats(userId: String): Flow<Map<String, FarmerRatingStats>> = flow {
+        require(userId.isNotBlank()) { "User ID must not be blank." }
+        val path = "farmer_rating_stats"
+        emitAll(
+            db.collection("farmer_rating_stats")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        FarmerRatingStats::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).associateBy { it.farmerId.ifBlank { it.id } }
+                }
+                .logAndRethrow(userId, OperationType.LIST, path)
+        )
+    }
+
+    suspend fun submitFarmerRating(
+        orderId: String,
+        stars: Int,
+        comment: String
+    ): Result<Unit> {
+        val docPath = "ratings/$orderId"
+        return try {
+            val uid = requireUserId()
+            require(orderId.isNotBlank()) { "Order ID is required." }
+            require(stars in 1..5) { "Select a rating between 1 and 5 stars." }
+            val cleanComment = comment.trim().take(300)
+
+            val orderRef = db.collection("orders").document(orderId)
+            val ratingRef = db.collection("ratings").document(orderId)
+
+            db.runTransaction { transaction ->
+                val orderSnap = transaction.get(orderRef)
+                if (!orderSnap.exists()) {
+                    throw IllegalStateException("Order not found.")
+                }
+                val buyerId = orderSnap.getString("buyerId").orEmpty()
+                if (buyerId != uid) {
+                    throw IllegalStateException("Only the buyer who placed this order can rate the farmer.")
+                }
+                val currentStatus = orderSnap.getString("orderStatus").orEmpty()
+                if (currentStatus != "delivered") {
+                    throw IllegalStateException("You can rate the farmer only after delivery is confirmed.")
+                }
+                val existingOrderRating = orderSnap.getLong("buyerRating") ?: 0L
+                if (existingOrderRating > 0L) {
+                    throw IllegalStateException("You have already rated this order.")
+                }
+                val farmerId = orderSnap.getString("farmerId").orEmpty()
+                val listingId = orderSnap.getString("listingId").orEmpty()
+                if (farmerId.isBlank() || farmerId == uid || listingId.isBlank()) {
+                    throw IllegalStateException("Invalid order counterparty for rating.")
+                }
+
+                // All reads before any writes
+                val ratingSnap = transaction.get(ratingRef)
+                if (ratingSnap.exists()) {
+                    throw IllegalStateException("You have already rated this order.")
+                }
+                val statsRef = db.collection("farmer_rating_stats").document(farmerId)
+                val statsSnap = transaction.get(statsRef)
+
+                val existingStats = if (statsSnap.exists()) {
+                    FarmerRatingStats(
+                        id = farmerId,
+                        farmerId = farmerId,
+                        ratingSum = statsSnap.getLong("ratingSum") ?: 0L,
+                        ratingCount = statsSnap.getLong("ratingCount") ?: 0L,
+                        averageRating = statsSnap.getDouble("averageRating") ?: 0.0,
+                        lastRatingOrderId = statsSnap.getString("lastRatingOrderId").orEmpty()
+                    )
+                } else {
+                    null
+                }
+                val nextStats = computeUpdatedFarmerRatingStats(
+                    existing = existingStats,
+                    farmerId = farmerId,
+                    stars = stars,
+                    orderId = orderId
+                )
+
+                val ratingPayload = mutableMapOf<String, Any>(
+                    "orderId" to orderId,
+                    "listingId" to listingId,
+                    "farmerId" to farmerId,
+                    "buyerId" to uid,
+                    "stars" to stars,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+                if (cleanComment.isNotEmpty()) {
+                    ratingPayload["comment"] = cleanComment
+                }
+                transaction.set(ratingRef, ratingPayload)
+
+                transaction.update(
+                    orderRef,
+                    mapOf(
+                        "buyerRating" to stars,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+
+                if (statsSnap.exists()) {
+                    transaction.update(
+                        statsRef,
+                        mapOf(
+                            "ratingSum" to nextStats.ratingSum,
+                            "ratingCount" to nextStats.ratingCount,
+                            "averageRating" to nextStats.averageRating,
+                            "lastRatingOrderId" to orderId,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                } else {
+                    transaction.set(
+                        statsRef,
+                        mapOf(
+                            "farmerId" to farmerId,
+                            "ratingSum" to nextStats.ratingSum,
+                            "ratingCount" to nextStats.ratingCount,
+                            "averageRating" to nextStats.averageRating,
+                            "lastRatingOrderId" to orderId,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+                null
+            }.await()
+
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun submitReport(
+        targetType: ReportTargetType,
+        targetId: String,
+        reportedUserId: String,
+        reasonCode: ReportReasonCode,
+        details: String
+    ): Result<Unit> {
+        var docPath = "reports"
+        return try {
+            val uid = requireUserId()
+            require(targetId.isNotBlank()) { "Target ID is required." }
+            require(reportedUserId.isNotBlank()) { "Reported user ID is required." }
+            require(reportedUserId != uid) { "You cannot report your own account." }
+
+            val cleanDetails = details.trim().take(500)
+            val docRef = db.collection("reports").document()
+            docPath = docRef.path
+
+            val payload = mutableMapOf<String, Any>(
+                "reporterId" to uid,
+                "targetType" to targetType.value,
+                "targetId" to targetId.trim().take(128),
+                "reportedUserId" to reportedUserId.trim().take(128),
+                "reasonCode" to reasonCode.value,
+                "status" to "submitted",
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+            if (cleanDetails.isNotEmpty()) {
+                payload["details"] = cleanDetails
+            }
+
+            docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    fun observeBlockedUsers(userId: String): Flow<List<BlockedUser>> = flow {
+        require(userId.isNotBlank()) { "User ID must not be blank." }
+        val path = "users/$userId/blocked_users"
+        emitAll(
+            db.collection("users").document(userId).collection("blocked_users")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        BlockedUser::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                }
+                .logAndRethrow(userId, OperationType.LIST, path)
+        )
+    }
+
+    suspend fun blockUser(
+        blockedUserId: String,
+        blockedUserName: String,
+        reason: String = ""
+    ): Result<Unit> {
+        var docPath = "users/unauthenticated/blocked_users/$blockedUserId"
+        return try {
+            val uid = requireUserId()
+            val cleanTargetId = blockedUserId.trim().take(128)
+            require(cleanTargetId.isNotBlank() && cleanTargetId != uid) {
+                "Select another user to block."
+            }
+            val cleanName = blockedUserName.trim().take(80).ifEmpty { "User" }
+            val cleanReason = reason.trim().take(120)
+
+            val docRef = db.collection("users").document(uid)
+                .collection("blocked_users").document(cleanTargetId)
+            docPath = docRef.path
+
+            val payload = mutableMapOf<String, Any>(
+                "blockedUserId" to cleanTargetId,
+                "blockedUserName" to cleanName,
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+            if (cleanReason.isNotEmpty()) {
+                payload["reason"] = cleanReason
+            }
+            docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun unblockUser(blockedUserId: String): Result<Unit> {
+        var docPath = "users/unauthenticated/blocked_users/$blockedUserId"
+        return try {
+            val uid = requireUserId()
+            require(blockedUserId.isNotBlank()) { "Blocked user ID is required." }
+            val docRef = db.collection("users").document(uid)
+                .collection("blocked_users").document(blockedUserId)
+            docPath = docRef.path
+            docRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    // --- AI RESPONSE REPORTING ---
+
+    suspend fun submitAiReport(
+        feature: String,
+        reason: String
+    ): Result<Unit> {
+        var docPath = "users/unauthenticated/ai_reports"
+        return try {
+            val uid = requireUserId()
+            val cleanFeature = feature.trim().lowercase()
+            require(cleanFeature in setOf("chat", "disease", "harvest")) {
+                "Invalid AI feature identifier."
+            }
+            val cleanReason = reason.trim().take(300)
+            require(cleanReason.length >= 3) {
+                "Please provide a brief reason."
+            }
+            val docRef = db.collection("users").document(uid)
+                .collection("ai_reports").document()
+            docPath = docRef.path
+            docRef.set(
+                mapOf(
+                    "userId" to uid,
+                    "feature" to cleanFeature,
+                    "reason" to cleanReason,
+                    "timestamp" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
             Result.failure(e)
         }
     }

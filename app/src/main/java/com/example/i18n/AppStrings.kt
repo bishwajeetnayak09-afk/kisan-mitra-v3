@@ -209,7 +209,128 @@ data class AppStrings(
     val farmerPhoneHint: String,
     val invalidPhoneError: String,
     val callFarmerBtn: String,
-    val aiOfficerAdviceDisclaimer: String
+    val aiOfficerAdviceDisclaimer: String,
+
+    // Stage 1: Trust & Safety (Ratings, Report, Block, Spark Photo Fallback)
+    val photoUnavailableListingSavedMsg: (String) -> String,
+    val rateFarmerBtn: String,
+    val rateFarmerTitle: String,
+    val rateFarmerSubtitle: (String) -> String,
+    val ratingStarsLabel: (Int) -> String,
+    val ratingCommentLabel: String,
+    val submitRatingBtn: String,
+    val ratingSubmittedMsg: String,
+    val ratedBadgeLabel: (Int) -> String,
+    val farmerRatingPillLabel: (String, Long) -> String,
+    val moreActionsDesc: String,
+    val reportListingAction: String,
+    val reportDemandAction: String,
+    val reportOrderAction: String,
+    val reportUserAction: String,
+    val reportDialogTitle: String,
+    val reportReasonLabel: String,
+    val reasonInappropriate: String,
+    val reasonMisleading: String,
+    val reasonScamFraud: String,
+    val reasonHarassment: String,
+    val reasonOther: String,
+    val reportDetailsLabel: String,
+    val submitReportBtn: String,
+    val reportSubmittedMsg: String,
+    val blockUserAction: String,
+    val blockUserConfirmTitle: (String) -> String,
+    val blockUserConfirmBody: (String) -> String,
+    val confirmBlockBtn: String,
+    val userBlockedMsg: (String) -> String,
+    val blockedUserBadge: String,
+    val blockedUsersTitle: String,
+    val blockedUsersSubtitle: String,
+    val noBlockedUsersText: String,
+    val unblockUserBtn: String,
+    val userUnblockedMsg: (String) -> String,
+    val manageBlockedUsersBtn: String,
+
+    val phase1: Phase1Strings,
+    val stage2: Stage2Strings,
+    // TODO(i18n): Translate phase4 entries for non-English locales (hi partial, mr/pa/gu/or/bn/ta/te/kn fallback to English)
+    val phase4: Phase4Strings
+) {
+    // Phase 1: AI Reporting, Localized AI Errors & App Check Init Error
+    val reportAiResponseBtn: String get() = phase1.reportAiResponseBtn
+    val reportAiDialogTitle: String get() = phase1.reportAiDialogTitle
+    val reportAiReasonLabel: String get() = phase1.reportAiReasonLabel
+    val reportAiReasonInaccurate: String get() = phase1.reportAiReasonInaccurate
+    val reportAiReasonUnsafeDose: String get() = phase1.reportAiReasonUnsafeDose
+    val reportAiReasonIrrelevant: String get() = phase1.reportAiReasonIrrelevant
+    val reportAiReasonOther: String get() = phase1.reportAiReasonOther
+    val reportAiCustomNoteLabel: String get() = phase1.reportAiCustomNoteLabel
+    val reportAiSubmittedMsg: String get() = phase1.reportAiSubmittedMsg
+    val reportAiFailedMsg: String get() = phase1.reportAiFailedMsg
+    val aiErrorTimeout: String get() = phase1.aiErrorTimeout
+    val aiErrorNoInternet: String get() = phase1.aiErrorNoInternet
+    val aiErrorAppCheck: String get() = phase1.aiErrorAppCheck
+    val aiErrorRateLimit: String get() = phase1.aiErrorRateLimit
+    val aiErrorEmpty: String get() = phase1.aiErrorEmpty
+    val aiErrorGeneric: String get() = phase1.aiErrorGeneric
+    val aiErrorMissingDiseaseInput: String get() = phase1.aiErrorMissingDiseaseInput
+    val aiErrorMissingHarvestInput: String get() = phase1.aiErrorMissingHarvestInput
+    val appCheckInitErrorTitle: String get() = phase1.appCheckInitErrorTitle
+    val appCheckInitErrorBody: String get() = phase1.appCheckInitErrorBody
+
+    // Stage 2: Order Alerts, Crop Share & Kisan Call Centre
+    val orderAlertsSectionTitle: String get() = stage2.orderAlertsSectionTitle
+    val farmerOrderAlertsToggleTitle: String get() = stage2.farmerOrderAlertsToggleTitle
+    val buyerOrderAlertsToggleTitle: String get() = stage2.buyerOrderAlertsToggleTitle
+    val shareCropBtn: String get() = stage2.shareCropBtn
+    val shareCropTitle: String get() = stage2.shareCropTitle
+    val shareCropMessage: (cropLabel: String, qtyKg: Long, pricePerKg: String, location: String) -> String
+        get() = stage2.shareCropMessage
+    val callKisanHelplineBtn: String get() = stage2.callKisanHelplineBtn
+    val notifChannelName: String get() = stage2.notifChannelName
+    val notifChannelDesc: String get() = stage2.notifChannelDesc
+    val notifNewOrderTitle: (crop: String) -> String get() = stage2.notifNewOrderTitle
+    val notifNewOrderBody: (crop: String, qtyKg: Long, buyer: String) -> String get() = stage2.notifNewOrderBody
+    val notifOrderStatusTitle: (crop: String, status: String) -> String get() = stage2.notifOrderStatusTitle
+    val notifOrderStatusBody: (crop: String, qtyKg: Long, status: String) -> String get() = stage2.notifOrderStatusBody
+}
+
+data class Phase1Strings(
+    val reportAiResponseBtn: String,
+    val reportAiDialogTitle: String,
+    val reportAiReasonLabel: String,
+    val reportAiReasonInaccurate: String,
+    val reportAiReasonUnsafeDose: String,
+    val reportAiReasonIrrelevant: String,
+    val reportAiReasonOther: String,
+    val reportAiCustomNoteLabel: String,
+    val reportAiSubmittedMsg: String,
+    val reportAiFailedMsg: String,
+    val aiErrorTimeout: String,
+    val aiErrorNoInternet: String,
+    val aiErrorAppCheck: String,
+    val aiErrorRateLimit: String,
+    val aiErrorEmpty: String,
+    val aiErrorGeneric: String,
+    val aiErrorMissingDiseaseInput: String,
+    val aiErrorMissingHarvestInput: String,
+    val appCheckInitErrorTitle: String,
+    val appCheckInitErrorBody: String
+)
+
+data class Stage2Strings(
+    val orderAlertsSectionTitle: String,
+    val farmerOrderAlertsToggleTitle: String,
+    val buyerOrderAlertsToggleTitle: String,
+    val shareCropBtn: String,
+    val shareCropTitle: String,
+    val shareCropMessage: (cropLabel: String, qtyKg: Long, pricePerKg: String, location: String) -> String,
+    val callKisanHelplineBtn: String,
+    val notifChannelName: String,
+    val notifChannelDesc: String,
+    val notifNewOrderTitle: (crop: String) -> String,
+    val notifNewOrderBody: (crop: String, qtyKg: Long, buyer: String) -> String,
+    val notifOrderStatusTitle: (crop: String, status: String) -> String,
+    val notifOrderStatusBody: (crop: String, qtyKg: Long, status: String) -> String
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {
@@ -368,11 +489,11 @@ fun englishStrings() = AppStrings(
 
     dobFieldLabel = "Date of Birth (18+ Only) *",
     dobFieldPlaceholder = "e.g. 15/05/1995 or 1995-05-15",
-    ageGateVerifiedMessage = { age -> "Age Verified ($age yrs • 18+ Only). Consent will be timestamped on profile creation." },
+    ageGateVerifiedMessage = { age -> "Self-declared 18+ ($age yrs). Full date of birth is not stored; only your age confirmation is saved." },
     ageGateUnder18BlockedError = "Kisan Mitra is strictly for users aged 18 and above. Users under 18 cannot register.",
     ageGateRequiredError = "Enter a valid Date of Birth (DD/MM/YYYY or YYYY-MM-DD) for 18+ age verification.",
     onboardingFieldsRequiredError = "Please fill in your name, district/Mandi, and farm or business name.",
-    ageGateBadgeLabel = { age -> if (age > 0) "Age Gate: 18+ Verified ($age yrs)" else "Age Gate: 18+ Adult Account" },
+    ageGateBadgeLabel = { age -> if (age > 0) "Age Gate: Self-declared 18+ ($age yrs)" else "Age Gate: Self-declared 18+ Adult" },
     deleteAccountBtn = "Delete Account & Personal Data",
     deleteAccountConfirmTitle = "Verify with Google & Delete Account",
     deleteAccountConfirmBody = "You will be asked to re-verify your Google account. Then your profile, saved schemes, consent records, grievances, crop listings, and buyer demands will be permanently deleted along with your login account. Open order requests will be cancelled (with reserved stock restored), and past order history will replace your name with \"Deleted user\" and clear your buyer delivery location.",
@@ -422,5 +543,85 @@ fun englishStrings() = AppStrings(
     farmerPhoneHint = "+91 9876543210 (10–15 digits)",
     invalidPhoneError = "Enter a valid 10–15 digit phone number to allow buyer calls.",
     callFarmerBtn = "Call farmer",
-    aiOfficerAdviceDisclaimer = "Advisory only: Verify AI crop, treatment, and market suggestions with a local agriculture officer before acting."
+    aiOfficerAdviceDisclaimer = "Advisory only: Verify AI crop, treatment, and market suggestions with a local agriculture officer before acting.",
+
+    photoUnavailableListingSavedMsg = { crop -> "$crop listed! Crop photo upload is unavailable right now, so it was saved without a photo." },
+    rateFarmerBtn = "Rate farmer",
+    rateFarmerTitle = "Rate Farmer",
+    rateFarmerSubtitle = { farmer -> "Share your experience for this delivered order from $farmer." },
+    ratingStarsLabel = { stars -> "Select $stars star${if (stars == 1) "" else "s"}" },
+    ratingCommentLabel = "Short review (optional, max 300 chars)",
+    submitRatingBtn = "Submit Rating",
+    ratingSubmittedMsg = "Thank you! Your rating has been saved.",
+    ratedBadgeLabel = { stars -> "Rated $stars★" },
+    farmerRatingPillLabel = { avg, count -> "★ $avg ($count)" },
+    moreActionsDesc = "More actions",
+    reportListingAction = "Report listing",
+    reportDemandAction = "Report demand",
+    reportOrderAction = "Report order",
+    reportUserAction = "Report user",
+    reportDialogTitle = "Report Concern",
+    reportReasonLabel = "Select a reason",
+    reasonInappropriate = "Inappropriate or abusive content",
+    reasonMisleading = "Misleading price, weight, or crop info",
+    reasonScamFraud = "Suspected scam or fraud",
+    reasonHarassment = "Harassment or threatening behaviour",
+    reasonOther = "Other concern",
+    reportDetailsLabel = "Additional details (optional, max 500 chars)",
+    submitReportBtn = "Submit Report",
+    reportSubmittedMsg = "Report submitted for review.",
+    blockUserAction = "Block user",
+    blockUserConfirmTitle = { name -> "Block $name?" },
+    blockUserConfirmBody = { name -> "Listings, buyer demands, and new order requests from $name will be hidden from you. Ongoing accepted or dispatched orders stay visible for completion, without phone call shortcuts." },
+    confirmBlockBtn = "Block User",
+    userBlockedMsg = { name -> "$name has been blocked." },
+    blockedUserBadge = "Blocked user",
+    blockedUsersTitle = "Blocked Users",
+    blockedUsersSubtitle = "Blocked users' crop listings, demands, and new requests are hidden from you.",
+    noBlockedUsersText = "You have not blocked any users.",
+    unblockUserBtn = "Unblock",
+    userUnblockedMsg = { name -> "$name has been unblocked." },
+    manageBlockedUsersBtn = "Blocked Users",
+
+    phase1 = Phase1Strings(
+        reportAiResponseBtn = "Report this response",
+        reportAiDialogTitle = "Report AI Response",
+        reportAiReasonLabel = "Why are you reporting this response?",
+        reportAiReasonInaccurate = "Inaccurate or misleading crop advice",
+        reportAiReasonUnsafeDose = "Mentions pesticide dose or unsafe instruction",
+        reportAiReasonIrrelevant = "Not helpful or off-topic",
+        reportAiReasonOther = "Other concern",
+        reportAiCustomNoteLabel = "Describe the issue (optional)",
+        reportAiSubmittedMsg = "Thank you. AI response report saved.",
+        reportAiFailedMsg = "Could not save report. Please try again.",
+        aiErrorTimeout = "The request took too long. Please check your internet connection and tap Retry.",
+        aiErrorNoInternet = "No internet connection detected. Connect to mobile data or Wi-Fi and try again.",
+        aiErrorAppCheck = "Device verification could not be completed. Ensure Google Play Services and internet are available, then tap Retry.",
+        aiErrorRateLimit = "The AI advisor is busy right now. Please wait a moment and tap Retry.",
+        aiErrorEmpty = "No response was generated. Please try again.",
+        aiErrorGeneric = "Kisan AI could not complete your request right now. Please try again.",
+        aiErrorMissingDiseaseInput = "Please upload a crop leaf photo or describe the symptoms.",
+        aiErrorMissingHarvestInput = "Enter both the crop name and its current growth stage.",
+        appCheckInitErrorTitle = "Security check unavailable",
+        appCheckInitErrorBody = "App verification could not start on this device. AI features may be unavailable until verified via Google Play Services."
+    ),
+
+    stage2 = Stage2Strings(
+        orderAlertsSectionTitle = "Order Alerts",
+        farmerOrderAlertsToggleTitle = "New buyer order requests",
+        buyerOrderAlertsToggleTitle = "Order status updates (accepted, rejected, dispatched)",
+        shareCropBtn = "Share Crop",
+        shareCropTitle = "Share crop listing",
+        shareCropMessage = { cropLabel, qtyKg, pricePerKg, location ->
+            "Kisan Mitra Crop Listing: $cropLabel — $qtyKg kg available at $pricePerKg/kg in $location. Direct trade, payment outside the app."
+        },
+        callKisanHelplineBtn = "Call Kisan Call Centre (1800-180-1551)",
+        notifChannelName = "Order Updates",
+        notifChannelDesc = "Alerts for new order requests and status changes",
+        notifNewOrderTitle = { crop -> "New order request: $crop" },
+        notifNewOrderBody = { crop, qtyKg, buyer -> "$buyer requested $qtyKg kg of $crop." },
+        notifOrderStatusTitle = { crop, status -> "$crop order $status" },
+        notifOrderStatusBody = { crop, qtyKg, status -> "Your $qtyKg kg $crop order is now $status." }
+    ),
+    phase4 = englishPhase4Strings()
 )

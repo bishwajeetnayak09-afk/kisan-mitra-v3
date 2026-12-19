@@ -48,6 +48,8 @@ import com.example.i18n.LocalStrings
 import com.example.model.MandiPriceQuote
 import com.example.model.OrderTransaction
 import com.example.model.UserProfile
+import com.example.model.filterOrdersForBlockedUsers
+import com.example.model.isOrderCounterpartyBlocked
 import com.example.model.isValidDatedMandiQuote
 import com.example.ui.components.BotanicalCanopyHeader
 import com.example.ui.components.KisanCard
@@ -59,6 +61,7 @@ fun HomeDashboardScreen(
     profile: UserProfile,
     mandiPrices: List<MandiPriceQuote>,
     myOrders: List<OrderTransaction>,
+    blockedUserIds: Set<String> = emptySet(),
     onSellCropClick: () -> Unit,
     onCheckLeafClick: () -> Unit,
     onOpenSchemes: () -> Unit,
@@ -78,8 +81,10 @@ fun HomeDashboardScreen(
         }
     }
 
-    val recentOrders = remember(myOrders) {
-        myOrders.sortedByDescending { it.createdAt?.seconds ?: 0L }.take(3)
+    val recentOrders = remember(myOrders, profile.userId, blockedUserIds) {
+        filterOrdersForBlockedUsers(myOrders, profile.userId, blockedUserIds)
+            .sortedByDescending { it.createdAt?.seconds ?: 0L }
+            .take(3)
     }
 
     LazyColumn(
@@ -379,8 +384,13 @@ fun HomeDashboardScreen(
                                             } else {
                                                 order.farmerName
                                             }
+                                            val counterpartyText = if (isOrderCounterpartyBlocked(order, profile.userId, blockedUserIds)) {
+                                                "$counterparty (${s.blockedUserBadge})"
+                                            } else {
+                                                counterparty
+                                            }
                                             Text(
-                                                text = "$counterparty • ${formatInr(order.totalAmount)}",
+                                                text = "$counterpartyText • ${formatInr(order.totalAmount)}",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )

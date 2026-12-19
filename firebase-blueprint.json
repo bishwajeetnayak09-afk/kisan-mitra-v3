@@ -139,10 +139,68 @@
         "orderStatus": { "type": "string", "enum": ["requested", "accepted", "rejected", "dispatched", "delivered", "cancelled"], "description": "Order request lifecycle status" },
         "deliveryLocation": { "type": "string", "description": "Delivery Mandi or town" },
         "farmerPhone": { "type": "string", "description": "Optional farmer contact phone shared only on accepted/dispatched orders when farmer opted in" },
+        "buyerRating": { "type": "integer", "description": "Optional 1-5 star rating submitted once by the buyer after delivery" },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
       },
       "required": ["buyerId", "buyerName", "farmerId", "farmerName", "participantIds", "listingId", "cropName", "quantityKg", "pricePerKg", "totalAmount", "orderStatus", "deliveryLocation", "createdAt", "updatedAt"]
+    },
+    "FarmerRating": {
+      "title": "FarmerRating",
+      "description": "Immutable post-delivery buyer-to-farmer rating (keyed by orderId for one rating per order)",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "description": "Delivered order ID" },
+        "listingId": { "type": "string", "description": "Referenced CropListing ID" },
+        "farmerId": { "type": "string", "description": "Rated farmer UID" },
+        "buyerId": { "type": "string", "description": "Rating buyer UID" },
+        "stars": { "type": "integer", "description": "1 to 5 star rating" },
+        "comment": { "type": "string", "description": "Optional short buyer review comment" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation" }
+      },
+      "required": ["orderId", "listingId", "farmerId", "buyerId", "stars", "createdAt"]
+    },
+    "FarmerRatingStats": {
+      "title": "FarmerRatingStats",
+      "description": "Public farmer average star rating summary updated atomically with each rating",
+      "type": "object",
+      "properties": {
+        "farmerId": { "type": "string", "description": "Farmer UID" },
+        "ratingSum": { "type": "integer", "description": "Sum of all verified order star ratings" },
+        "ratingCount": { "type": "integer", "description": "Count of verified order ratings" },
+        "averageRating": { "type": "number", "description": "Computed mean star rating (1.0 - 5.0)" },
+        "lastRatingOrderId": { "type": "string", "description": "Most recent orderId processed in this rating summary" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": ["farmerId", "ratingSum", "ratingCount", "averageRating", "lastRatingOrderId", "updatedAt"]
+    },
+    "UserReport": {
+      "title": "UserReport",
+      "description": "Abuse/safety report submitted against a listing, demand, order, or user (admin-readable only)",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string", "description": "UID of reporting user" },
+        "targetType": { "type": "string", "enum": ["listing", "demand", "order", "user"] },
+        "targetId": { "type": "string", "description": "ID of reported listing, demand, order, or user" },
+        "reportedUserId": { "type": "string", "description": "UID of the user associated with the reported item" },
+        "reasonCode": { "type": "string", "enum": ["inappropriate", "misleading", "scam_fraud", "harassment", "other"] },
+        "details": { "type": "string", "description": "Optional user explanation" },
+        "status": { "type": "string", "enum": ["submitted"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on submission" }
+      },
+      "required": ["reporterId", "targetType", "targetId", "reportedUserId", "reasonCode", "status", "createdAt"]
+    },
+    "BlockedUser": {
+      "title": "BlockedUser",
+      "description": "User-scoped block list entry hiding listings, demands, and new order requests from the blocked user",
+      "type": "object",
+      "properties": {
+        "blockedUserId": { "type": "string", "description": "Blocked user UID" },
+        "blockedUserName": { "type": "string", "description": "Snapshot display name of blocked user" },
+        "reason": { "type": "string", "description": "Optional local block context" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on block" }
+      },
+      "required": ["blockedUserId", "blockedUserName", "createdAt"]
     }
   },
   "firestore": {
@@ -162,6 +220,10 @@
       "schema": { "$ref": "#/entities/GrievanceTicket" },
       "description": "User privacy and consumer grievance tickets"
     },
+    "/users/{userId}/blocked_users/{blockedUserId}": {
+      "schema": { "$ref": "#/entities/BlockedUser" },
+      "description": "Private list of blocked counterparties owned by userId"
+    },
     "/listings/{listingId}": {
       "schema": { "$ref": "#/entities/CropListing" },
       "description": "Direct farm crop listings readable when active or owned by the farmer"
@@ -173,6 +235,18 @@
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/OrderTransaction" },
       "description": "Direct farm-to-buyer order requests scoped to participants"
+    },
+    "/ratings/{orderId}": {
+      "schema": { "$ref": "#/entities/FarmerRating" },
+      "description": "Immutable post-delivery ratings keyed by orderId"
+    },
+    "/farmer_rating_stats/{farmerId}": {
+      "schema": { "$ref": "#/entities/FarmerRatingStats" },
+      "description": "Public farmer average star rating summary"
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/UserReport" },
+      "description": "Safety reports writable by signed-in users and readable by admins only"
     }
   }
 }

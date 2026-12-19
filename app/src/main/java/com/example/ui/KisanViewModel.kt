@@ -5,15 +5,21 @@ import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.AiErrorKind
 import com.example.data.KisanAiRepository
 import com.example.data.KisanRepository
 import com.example.data.MandiPriceRepository
+import com.example.data.classifyAiError
+import com.example.model.BlockedUser
 import com.example.model.BuyerDemand
 import com.example.model.CropDiseaseReport
 import com.example.model.CropListing
+import com.example.model.FarmerRatingStats
 import com.example.model.HarvestAdviceReport
 import com.example.model.MandiPriceQuote
 import com.example.model.OrderTransaction
+import com.example.model.ReportReasonCode
+import com.example.model.ReportTargetType
 import com.example.model.SavedScheme
 import com.example.model.UserProfile
 import com.example.model.UserRole
@@ -43,7 +49,7 @@ sealed interface AiTaskState<out T> {
     data object Idle : AiTaskState<Nothing>
     data object Loading : AiTaskState<Nothing>
     data class Success<T>(val data: T) : AiTaskState<T>
-    data class Error(val message: String) : AiTaskState<Nothing>
+    data class Error(val errorKind: AiErrorKind) : AiTaskState<Nothing>
 }
 
 data class ChatMessage(
@@ -111,6 +117,32 @@ class KisanViewModel(
     val myOrders: StateFlow<UiState<List<OrderTransaction>>> =
         repository.observeMyOrders(currentUserId).asUiState("order requests")
 
+    val farmerRatingStats: StateFlow<Map<String, FarmerRatingStats>> =
+        repository.observeFarmerRatingStats(currentUserId)
+            .catch { error ->
+                if (error is CancellationException) throw error
+                Log.w(TAG, "Error observing farmer_rating_stats", error)
+                emit(emptyMap())
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                initialValue = emptyMap()
+            )
+
+    val blockedUsers: StateFlow<List<BlockedUser>> =
+        repository.observeBlockedUsers(currentUserId)
+            .catch { error ->
+                if (error is CancellationException) throw error
+                Log.w(TAG, "Error observing blocked_users", error)
+                emit(emptyList())
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                initialValue = emptyList()
+            )
+
     @OptIn(ExperimentalCoroutinesApi::class)
     val mandiPrices: StateFlow<List<MandiPriceQuote>> =
         userProfile
@@ -159,8 +191,8 @@ class KisanViewModel(
     private val _chatStreamingText = MutableStateFlow<String?>(null)
     val chatStreamingText: StateFlow<String?> = _chatStreamingText.asStateFlow()
 
-    private val _chatError = MutableStateFlow<String?>(null)
-    val chatError: StateFlow<String?> = _chatError.asStateFlow()
+    private val _chatError = MutableStateFlow<AiErrorKind?>(null)
+    val chatError: StateFlow<AiErrorKind?> = _chatError.asStateFlow()
 
     private val _prefilledAiQuestion = MutableStateFlow<String?>(null)
     val prefilledAiQuestion: StateFlow<String?> = _prefilledAiQuestion.asStateFlow()
@@ -269,14 +301,19 @@ class KisanViewModel(
     fun createListing(
         listing: CropListing,
         photoUri: Uri? = null,
+        photoFallbackMessage: String = "${listing.cropName} listed, but photo upload is unavailable right now.",
         onSuccess: () -> Unit = {}
     ) {
         viewModelScope.launch {
             _isSaving.value = true
             val result = repository.createCropListing(listing, photoUri)
             _isSaving.value = false
-            result.onSuccess {
-                _actionMessage.value = "${listing.cropName} listed for direct buyers!"
+            result.onSuccess { outcome ->
+                _actionMessage.value = if (outcome.photoFallbackUsed) {
+                    photoFallbackMessage
+                } else {
+                    "${listing.cropName} listed for direct buyers!"
+                }
                 onSuccess()
             }.onFailure {
                 _actionMessage.value = it.localizedMessage ?: "Failed to publish crop listing"
@@ -440,7 +477,112 @@ class KisanViewModel(
         }
     }
 
+    // --- STAGE 1 TRUST & SAFETY ---
+
+    fun submitFarmerRating(
+        orderId: String,
+        stars: Int,
+        comment: String,
+        successMessage: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _isSaving.value = true
+            val result = repository.submitFarmerRating(orderId, stars, comment)
+            _isSaving.value = false
+            result.onSuccess {
+                _actionMessage.value = successMessage
+                onSuccess()
+            }.onFailure {
+                _actionMessage.value = it.localizedMessage ?: "Could not submit rating."
+            }
+        }
+    }
+
+    fun submitReport(
+        targetType: ReportTargetType,
+        targetId: String,
+        reportedUserId: String,
+        reasonCode: ReportReasonCode,
+        details: String,
+        successMessage: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _isSaving.value = true
+            val result = repository.submitReport(
+                targetType = targetType,
+                targetId = targetId,
+                reportedUserId = reportedUserId,
+                reasonCode = reasonCode,
+                details = details
+            )
+            _isSaving.value = false
+            result.onSuccess {
+                _actionMessage.value = successMessage
+                onSuccess()
+            }.onFailure {
+                _actionMessage.value = it.localizedMessage ?: "Could not submit report."
+            }
+        }
+    }
+
+    fun blockUser(
+        blockedUserId: String,
+        blockedUserName: String,
+        reason: String = "",
+        successMessage: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _isSaving.value = true
+            val result = repository.blockUser(blockedUserId, blockedUserName, reason)
+            _isSaving.value = false
+            result.onSuccess {
+                _actionMessage.value = successMessage
+                onSuccess()
+            }.onFailure {
+                _actionMessage.value = it.localizedMessage ?: "Could not block user."
+            }
+        }
+    }
+
+    fun unblockUser(
+        blockedUserId: String,
+        successMessage: String
+    ) {
+        viewModelScope.launch {
+            val result = repository.unblockUser(blockedUserId)
+            result.onSuccess {
+                _actionMessage.value = successMessage
+            }.onFailure {
+                _actionMessage.value = it.localizedMessage ?: "Could not unblock user."
+            }
+        }
+    }
+
     // --- AI ASSISTANT ---
+
+    fun submitAiReport(
+        feature: String,
+        reason: String,
+        successMessage: String,
+        failureMessage: String,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            _isSaving.value = true
+            val result = repository.submitAiReport(feature = feature, reason = reason)
+            _isSaving.value = false
+            result.onSuccess {
+                _actionMessage.value = successMessage
+                onSuccess()
+            }.onFailure { err ->
+                Log.w(TAG, "Failed to submit AI report", err)
+                _actionMessage.value = failureMessage
+            }
+        }
+    }
 
     fun analyzeCropDisease(
         cropName: String,
@@ -450,7 +592,7 @@ class KisanViewModel(
         languageLabel: String = "English"
     ) {
         if (cropName.isBlank() && symptoms.isBlank() && bitmap == null) {
-            _diseaseState.value = AiTaskState.Error("Please upload a crop leaf photo or describe the symptoms.")
+            _diseaseState.value = AiTaskState.Error(AiErrorKind.MISSING_DISEASE_INPUT)
             return
         }
         viewModelScope.launch {
@@ -459,9 +601,8 @@ class KisanViewModel(
             result.onSuccess { report ->
                 _diseaseState.value = AiTaskState.Success(report)
             }.onFailure { err ->
-                _diseaseState.value = AiTaskState.Error(
-                    err.localizedMessage ?: "Unable to analyze crop health right now."
-                )
+                Log.w(TAG, "Crop disease analysis failed", err)
+                _diseaseState.value = AiTaskState.Error(classifyAiError(err))
             }
         }
     }
@@ -474,7 +615,7 @@ class KisanViewModel(
         languageLabel: String = "English"
     ) {
         if (cropName.isBlank() || growthStage.isBlank()) {
-            _harvestState.value = AiTaskState.Error("Enter both the crop name and its current growth stage.")
+            _harvestState.value = AiTaskState.Error(AiErrorKind.MISSING_HARVEST_INPUT)
             return
         }
         viewModelScope.launch {
@@ -489,9 +630,8 @@ class KisanViewModel(
             result.onSuccess { report ->
                 _harvestState.value = AiTaskState.Success(report)
             }.onFailure { err ->
-                _harvestState.value = AiTaskState.Error(
-                    err.localizedMessage ?: "Unable to generate harvest & market advice."
-                )
+                Log.w(TAG, "Harvest analysis failed", err)
+                _harvestState.value = AiTaskState.Error(classifyAiError(err))
             }
         }
     }
@@ -572,9 +712,9 @@ class KisanViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Chat streaming failed", e)
+                Log.w(TAG, "Chat streaming failed", e)
                 _chatStreamingText.value = null
-                _chatError.value = e.localizedMessage ?: "Kisan AI could not respond. Check connection and try again."
+                _chatError.value = classifyAiError(e)
             }
         }
     }

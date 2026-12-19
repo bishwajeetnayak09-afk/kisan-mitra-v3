@@ -24,6 +24,66 @@ import java.net.UnknownHostException
 
 private const val TAG = "KisanAiRepository"
 
+/**
+ * Centralized Gemini model name for Firebase AI Logic.
+ * Verify this model ID against the current Firebase AI Logic supported-models list before release:
+ * https://firebase.google.com/docs/ai-logic/models
+ */
+const val GEMINI_MODEL_NAME = "gemini-3.8-flash"
+
+enum class AiErrorKind {
+    TIMEOUT,
+    NO_INTERNET,
+    APP_CHECK_FAILED,
+    RATE_LIMIT,
+    EMPTY_RESPONSE,
+    MISSING_DISEASE_INPUT,
+    MISSING_HARVEST_INPUT,
+    GENERIC
+}
+
+class KisanAiException(
+    val kind: AiErrorKind,
+    cause: Throwable? = null
+) : Exception(kind.name, cause)
+
+fun classifyAiError(error: Throwable): AiErrorKind {
+    if (error is KisanAiException) return error.kind
+    val chain = generateSequence(error) { it.cause }.toList()
+    val combinedMessage = chain.mapNotNull { it.message }.joinToString(" | ")
+    return when {
+        chain.any { it is TimeoutCancellationException } -> AiErrorKind.TIMEOUT
+        chain.any { it is UnknownHostException } -> AiErrorKind.NO_INTERNET
+        combinedMessage.contains("403", ignoreCase = true) ||
+            combinedMessage.contains("AppCheck", ignoreCase = true) ||
+            combinedMessage.contains("App Check", ignoreCase = true) ||
+            combinedMessage.contains("PERMISSION_DENIED", ignoreCase = true) -> AiErrorKind.APP_CHECK_FAILED
+        combinedMessage.contains("quota", ignoreCase = true) ||
+            combinedMessage.contains("429", ignoreCase = true) -> AiErrorKind.RATE_LIMIT
+        else -> AiErrorKind.GENERIC
+    }
+}
+
+object AiSafetyPolicy {
+    const val DISEASE_CHEMICAL_SCHEMA_DESCRIPTION =
+        "Active-ingredient class only (for example, copper-based fungicide or triazole fungicide). " +
+            "NEVER include pesticide doses, mixing ratios, spray volumes, dilution rates, or quantities. " +
+            "Always state to follow the product label and confirm with a local agriculture officer or KVK."
+
+    const val DISEASE_PROMPT_SAFETY_RULES =
+        "SAFETY RULES: Never give pesticide dosages, mixing quantities, dilution ratios, or grams/ml per litre. " +
+            "For chemical options, name only the active-ingredient class, instruct the farmer to follow the official product label, " +
+            "and advise confirming with a local agriculture officer or Krishi Vigyan Kendra (KVK) before applying."
+
+    const val CHAT_SYSTEM_INSTRUCTION =
+        "You are Kisan Mitra AI, a warm, practical agricultural advisor for Indian farmers and wholesale buyers. " +
+            "Give clear, accurate, step-by-step advice in the user's requested language (with familiar Indian farming terms like Kharif, Rabi, APMC Mandi, FPO, DBT where helpful). " +
+            "Cover regional government schemes, crop disease prevention, optimal harvest timing, and fair direct-to-buyer wholesale pricing. " +
+            "SAFETY RULES: Never provide pesticide dosages, mixing quantities, or dilution rates. If chemical control is discussed, " +
+            "name only the active-ingredient class, tell the farmer to follow the product label, and advise confirming with a local agriculture officer or KVK. " +
+            "Keep responses concise, structured with bullet points, and actionable."
+}
+
 class KisanAiRepository {
 
     private val diseaseSchema by lazy {
@@ -35,17 +95,17 @@ class KisanAiRepository {
                 "symptomsObserved" to Schema.string("Clear farmer-friendly summary of visible or described symptoms"),
                 "organicTreatment" to Schema.array(
                     items = Schema.string(),
-                    description = "Practical organic / low-cost remedies (e.g. Neem oil, Trichoderma)"
+                    description = "Practical cultural, organic, or bio-control remedies (no chemical pesticide doses)"
                 ),
                 "chemicalTreatment" to Schema.array(
                     items = Schema.string(),
-                    description = "Safe recommended agricultural treatments with general dosage guidance"
+                    description = AiSafetyPolicy.DISEASE_CHEMICAL_SCHEMA_DESCRIPTION
                 ),
                 "preventiveSteps" to Schema.array(
                     items = Schema.string(),
                     description = "Steps to protect remaining crops and prevent spread"
                 ),
-                "urgentAction" to Schema.string("Immediate next action for the farmer today")
+                "urgentAction" to Schema.string("Immediate non-chemical next action for the farmer today (including consulting a local agriculture officer or KVK if severe)")
             )
         )
     }
@@ -75,7 +135,7 @@ class KisanAiRepository {
 
     private val diseaseModel by lazy {
         Firebase.ai.generativeModel(
-            modelName = "gemini-3.8-flash",
+            modelName = GEMINI_MODEL_NAME,
             generationConfig = generationConfig {
                 responseMimeType = "application/json"
                 responseSchema = diseaseSchema
@@ -85,7 +145,7 @@ class KisanAiRepository {
 
     private val harvestModel by lazy {
         Firebase.ai.generativeModel(
-            modelName = "gemini-3.8-flash",
+            modelName = GEMINI_MODEL_NAME,
             generationConfig = generationConfig {
                 responseMimeType = "application/json"
                 responseSchema = harvestSchema
@@ -95,14 +155,9 @@ class KisanAiRepository {
 
     private val chatModel by lazy {
         Firebase.ai.generativeModel(
-            modelName = "gemini-3.8-flash",
+            modelName = GEMINI_MODEL_NAME,
             systemInstruction = content {
-                text(
-                    "You are Kisan Mitra AI, a warm, practical agricultural advisor for Indian farmers and wholesale buyers. " +
-                        "Give clear, accurate, step-by-step advice in the user's requested language (with familiar Indian farming terms like Kharif, Rabi, APMC Mandi, FPO, DBT where helpful). " +
-                        "Cover regional government schemes, crop disease prevention, optimal harvest timing, and fair direct-to-buyer wholesale pricing. " +
-                        "Keep responses concise, structured with bullet points, and actionable."
-                )
+                text(AiSafetyPolicy.CHAT_SYSTEM_INSTRUCTION)
             }
         )
     }
@@ -122,9 +177,13 @@ class KisanAiRepository {
                 if (region.isNotBlank()) append("Region/State: $region\n")
                 if (symptomsDescription.isNotBlank()) append("Farmer notes: $symptomsDescription\n")
                 append(
-                    "Provide an accurate diagnosis, organic remedies first (Neem, bio-fungicides), " +
-                        "targeted safe chemical options if severe, and immediate preventive steps. " +
-                        "Write all text values inside the JSON fields in $languageLabel using simple, clear farmer-friendly wording (keep JSON property keys in English as defined in the schema)."
+                    "Provide an accurate diagnosis, organic/cultural remedies first, " +
+                        "and immediate preventive steps. "
+                )
+                append(AiSafetyPolicy.DISEASE_PROMPT_SAFETY_RULES)
+                append(
+                    " Write all text values inside the JSON fields in $languageLabel using simple, clear farmer-friendly wording " +
+                        "(keep JSON property keys in English as defined in the schema)."
                 )
             }
 
@@ -149,7 +208,11 @@ class KisanAiRepository {
                 }
             }
 
-            val jsonText = response.text ?: throw IllegalStateException("AI returned an empty diagnosis.")
+            val jsonText = response.text
+            if (jsonText.isNullOrBlank()) {
+                Log.w(TAG, "Disease diagnosis returned empty response")
+                return Result.failure(KisanAiException(AiErrorKind.EMPTY_RESPONSE))
+            }
             val json = JSONObject(jsonText)
             Result.success(
                 CropDiseaseReport(
@@ -164,13 +227,14 @@ class KisanAiRepository {
                 )
             )
         } catch (e: TimeoutCancellationException) {
-            Log.e(TAG, "Crop diagnosis timed out", e)
-            Result.failure(Exception("Diagnosis timed out after 60 seconds. Please check your internet connection and tap Retry."))
+            Log.w(TAG, "Crop diagnosis timed out", e)
+            Result.failure(KisanAiException(AiErrorKind.TIMEOUT, e))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Crop diagnosis failed", e)
-            Result.failure(Exception(friendlyAiError(e, appCheckError), e))
+            val kind = classifyWithAppCheck(e, appCheckError)
+            Log.w(TAG, "Crop diagnosis failed [kind=$kind, appCheckErr=${appCheckError?.javaClass?.simpleName}]", e)
+            Result.failure(KisanAiException(kind, e))
         }
     }
 
@@ -192,7 +256,8 @@ class KisanAiRepository {
                 append(
                     "Recommend the best harvest window, readiness signs, storage tips, nearby regional APMC / e-NAM wholesale markets, " +
                         "realistic fair price range in INR, and a short direct-buyer pitch. " +
-                        "Write all text values inside the JSON fields in $languageLabel using simple, clear farmer-friendly wording (keep JSON property keys in English as defined in the schema)."
+                        "Write all text values inside the JSON fields in $languageLabel using simple, clear farmer-friendly wording " +
+                        "(keep JSON property keys in English as defined in the schema)."
                 )
             }
 
@@ -202,7 +267,11 @@ class KisanAiRepository {
                 harvestModel.generateContent(prompt)
             }
 
-            val jsonText = response.text ?: throw IllegalStateException("AI returned an empty harvest report.")
+            val jsonText = response.text
+            if (jsonText.isNullOrBlank()) {
+                Log.w(TAG, "Harvest advice returned empty response")
+                return Result.failure(KisanAiException(AiErrorKind.EMPTY_RESPONSE))
+            }
             val json = JSONObject(jsonText)
             Result.success(
                 HarvestAdviceReport(
@@ -216,13 +285,14 @@ class KisanAiRepository {
                 )
             )
         } catch (e: TimeoutCancellationException) {
-            Log.e(TAG, "Harvest advice timed out", e)
-            Result.failure(Exception("Harvest analysis timed out after 60 seconds. Please check your connection and retry."))
+            Log.w(TAG, "Harvest advice timed out", e)
+            Result.failure(KisanAiException(AiErrorKind.TIMEOUT, e))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Harvest advice failed", e)
-            Result.failure(Exception(friendlyAiError(e, appCheckError), e))
+            val kind = classifyWithAppCheck(e, appCheckError)
+            Log.w(TAG, "Harvest advice failed [kind=$kind, appCheckErr=${appCheckError?.javaClass?.simpleName}]", e)
+            Result.failure(KisanAiException(kind, e))
         }
     }
 
@@ -266,23 +336,26 @@ class KisanAiRepository {
                 }
             }
             if (accumulated.isBlank()) {
-                throw IllegalStateException("Kisan AI returned an empty response.")
+                Log.w(TAG, "Chat streaming returned empty response")
+                throw KisanAiException(AiErrorKind.EMPTY_RESPONSE)
             }
+        } catch (e: KisanAiException) {
+            throw e
         } catch (e: TimeoutCancellationException) {
-            Log.e(TAG, "Chat streaming timed out", e)
-            throw Exception("Kisan AI timed out after 60 seconds. Please tap Retry.", e)
+            Log.w(TAG, "Chat streaming timed out", e)
+            throw KisanAiException(AiErrorKind.TIMEOUT, e)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Chat streaming failed", e)
-            throw Exception(friendlyAiError(e, appCheckError), e)
+            val kind = classifyWithAppCheck(e, appCheckError)
+            Log.w(TAG, "Chat streaming failed [kind=$kind, appCheckErr=${appCheckError?.javaClass?.simpleName}]", e)
+            throw KisanAiException(kind, e)
         }
     }
 
     /**
-     * Warms and caches the App Check token before Firebase.ai makes its HTTP call (whose internal
-     * AppCheckHeaderProvider times out at 10s), while preserving any underlying App Check exception
-     * so failures on phones surface clearly instead of being hidden behind a generic 403.
+     * Warms and caches the App Check token before Firebase.ai makes its HTTP call.
+     * Any underlying failure is logged via Log.w only; user-facing errors stay friendly and localized.
      */
     private suspend fun preflightAppCheck(): Throwable? {
         return try {
@@ -305,30 +378,10 @@ class KisanAiRepository {
         }
     }
 
-    private fun friendlyAiError(error: Throwable, appCheckError: Throwable? = null): String {
-        val chain = generateSequence(error) { it.cause }.toList()
-        val combinedMessage = chain.mapNotNull { it.message }.joinToString(" | ")
-        val appCheckMsg = appCheckError?.let { err ->
-            generateSequence(err) { it.cause }.mapNotNull { it.message }.joinToString(" | ")
-        }.orEmpty()
-
-        return when {
-            chain.any { it is UnknownHostException } ->
-                "No internet connection detected. Please connect to mobile data or Wi-Fi and try again."
-            combinedMessage.contains("403", ignoreCase = true) ||
-                combinedMessage.contains("AppCheck", ignoreCase = true) ||
-                combinedMessage.contains("App Check", ignoreCase = true) ||
-                combinedMessage.contains("PERMISSION_DENIED", ignoreCase = true) -> {
-                val detail = appCheckMsg.ifBlank { combinedMessage }
-                "Device verification failed ($detail). Ensure Google Play Services and internet access are active, then tap Retry."
-            }
-            combinedMessage.contains("quota", ignoreCase = true) ||
-                combinedMessage.contains("429", ignoreCase = true) ->
-                "AI service is busy right now. Please wait a moment and tap Retry."
-            appCheckMsg.isNotBlank() && combinedMessage.isBlank() ->
-                "AI connection failed ($appCheckMsg). Please check internet and tap Retry."
-            else -> error.localizedMessage ?: "Kisan AI could not complete the request. Please try again."
-        }
+    private fun classifyWithAppCheck(error: Throwable, appCheckError: Throwable?): AiErrorKind {
+        val primary = classifyAiError(error)
+        if (primary != AiErrorKind.GENERIC) return primary
+        return if (appCheckError != null) AiErrorKind.APP_CHECK_FAILED else AiErrorKind.GENERIC
     }
 
     private fun prepareBitmapForAi(bitmap: Bitmap): Bitmap {

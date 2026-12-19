@@ -22,12 +22,3 @@ my-upload-key.jks
 *.pem
 key.properties
 *-debug.log
-
-# AI Studio uploads
-public/assets/aistudio/
-
-build/
-.idea/
-
-build/
-.idea/
